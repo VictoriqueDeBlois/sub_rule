@@ -1,385 +1,510 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Subconverter 配置生成脚本 v2
-读取现有 pref.ini，根据 ruleset 自动生成 custom_proxy_group
+"""为当前供应商生成 Subconverter/Clash 分组配置。
+
+设计原则：
+1. 业务规则组和粗粒度属性组使用 ``select``，由用户手动选择策略。
+2. “线路 + 地区 + 倍率 + 特殊属性”细分组使用 ``url-test`` 自动测速。
+3. 常规、家宽、IPv6、测试节点互相隔离。
+4. 读取完整的 pref.ini，只替换两个“设置分组标志位”之间的内容。
 """
 
+from __future__ import annotations
+
+import argparse
 import re
-import configparser
-from typing import List, Dict, Set
+import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable, Sequence
 
 
-class Config:
-    """配置常量"""
+GROUP_MARKER = ";设置分组标志位"
+TEST_URL = "http://www.gstatic.com/generate_204"
+TEST_INTERVAL = "300,5,50"
 
-    # 节点类型
-    NODE_TYPES = ['标准', '解锁', '原生']
-
-    # 付费等级
-    TIER_LEVELS = ['Light', 'Premium', 'Exclusive']
-
-    # 预设地区配置
-    REGIONS = {
-        '香港': {'emoji': '🇭🇰', 'regex': '香港'},
-        '台湾': {'emoji': '🇹🇼', 'regex': '台湾'},
-        '日本': {'emoji': '🇯🇵', 'regex': '日本'},
-        '韩国': {'emoji': '🇰🇷', 'regex': '韩国'},
-        '新加坡': {'emoji': '🇸🇬', 'regex': '新加坡'},
-        '美国': {'emoji': '🇺🇸', 'regex': '美国'},
-        # '英国': {'emoji': '🇬🇧', 'regex': '(英国|UK|England|United\\s*Kingdom|英)'},
-        # '德国': {'emoji': '🇩🇪', 'regex': '(德国|DE|Germany|德)'},
-        # '法国': {'emoji': '🇫🇷', 'regex': '(法国|FR|France|法)'},
-        # '加拿大': {'emoji': '🇨🇦', 'regex': '(加拿大|CA|Canada|加)'},
-        # '澳大利亚': {'emoji': '🇦🇺', 'regex': '(澳大利亚|澳洲|AU|Australia|澳)'},
-        # '俄罗斯': {'emoji': '🇷🇺', 'regex': '(俄罗斯|RU|Russia|俄)'},
-        # '荷兰': {'emoji': '🇳🇱', 'regex': '(荷兰|NL|Netherlands)'},
-        # '印度': {'emoji': '🇮🇳', 'regex': '(印度|IN|India)'},
-        # '泰国': {'emoji': '🇹🇭', 'regex': '(泰国|TH|Thailand|泰)'},
-        # '越南': {'emoji': '🇻🇳', 'regex': '(越南|VN|Vietnam|越)'},
-        # '菲律宾': {'emoji': '🇵🇭', 'regex': '(菲律宾|PH|Philippines|菲)'},
-        # '马来西亚': {'emoji': '🇲🇾', 'regex': '(马来西亚|MY|Malaysia)'},
-        # '土耳其': {'emoji': '🇹🇷', 'regex': '(土耳其|TR|Turkey|土)'},
-    }
-
-    # Emoji 映射
-    EMOJIS = {
-        'type': {
-            '标准': '📡',
-            '解锁': '🔓',
-            '原生': '🎯',
-        },
-        'tier': {
-            'Light': '🌙',
-            'Premium': '⭐',
-            'Exclusive': '👑',
-        },
-        'other': '🌐',
-    }
-
-    # 特殊规则集配置（不需要节点选择的）
-    SPECIAL_RULESETS = {
-        '全球直连': {'type': 'DIRECT', 'options': ['[]DIRECT']},
-        '全球拦截': {'type': 'REJECT', 'options': ['[]REJECT', '[]DIRECT']},
-        '应用拦截': {'type': 'REJECT', 'options': ['[]REJECT', '[]DIRECT']},
-        '广告拦截': {'type': 'REJECT', 'options': ['[]REJECT', '[]DIRECT']},
-    }
+# 供应商会把公告和分隔线伪装成节点，所有正常匹配都应排除它们。
+META_NODE_PATTERN = r"(?:👇|不显示[xX×]?2节点|-{10,})"
+IPV6_PATTERN = r"(?:[iI][pP][vV]6)"
+HOME_PATTERN = r"(?:家宽)"
+TEST_NODE_PATTERN = r"(?:测试)"
+RATE_PATTERNS = {
+    "1x": r"(?:[xX×]1(?!\d))",
+    "2x": r"(?:[xX×]2(?!\d))",
+}
 
 
-class PrefIniParser:
-    """pref.ini 解析器"""
-
-    def __init__(self, ini_file: str):
-        self.ini_file = ini_file
-        self.rulesets = []
-
-    def parse(self) -> List[Dict]:
-        """解析 ruleset 配置"""
-        rulesets = []
-
-        with open(self.ini_file, 'r', encoding='utf-8') as f:
-            in_ruleset_section = False
-
-            for line in f:
-                line = line.strip()
-
-                # 检测 [ruleset] 段
-                if line == '[ruleset]':
-                    in_ruleset_section = True
-                    continue
-                elif line.startswith('[') and line.endswith(']'):
-                    in_ruleset_section = False
-                    continue
-
-                # 解析 ruleset
-                if in_ruleset_section and line and not line.startswith(';'):
-                    if line.startswith('surge_ruleset='):
-                        parts = line.replace('surge_ruleset=', '').split(',', 1)
-                        if len(parts) >= 1:
-                            ruleset_name = parts[0].strip()
-                            rulesets.append({
-                                'name': ruleset_name,
-                                'line': line
-                            })
-
-        self.rulesets = rulesets
-        return rulesets
+@dataclass(frozen=True)
+class Region:
+    key: str
+    name: str
+    emoji: str
+    pattern: str | None
 
 
-class ProxyGroupGenerator:
-    """代理组生成器"""
+@dataclass(frozen=True)
+class Family:
+    key: str
+    name: str
+    emoji: str
+    pattern: str
+    implicit_rate: str | None = None
 
-    def __init__(self):
-        self.all_proxy_groups = []
 
-    def generate_all_groups(self) -> List[str]:
-        """生成所有代理组配置"""
-        configs = []
+@dataclass(frozen=True)
+class AutoGroup:
+    name: str
+    pattern: str
+    family: str
+    region: str
+    rate: str
+    attribute: str
 
-        # 2. 地区分组
-        configs.extend(self._generate_region_groups())
-
-        # 3. 类型分组
-        configs.extend(self._generate_type_groups())
-
-        # 4. 付费等级分组
-        configs.extend(self._generate_tier_groups())
-
-        # 6. 详细分组（地区+类型+等级）
-        configs.extend(self._generate_detailed_groups())
-
-        # 5. 其他地区分组
-        configs.extend(self._generate_other_region_groups())
-
-        # 保存所有代理组名称（用于规则集引用）
-        self.all_proxy_groups = self._extract_group_names(configs)
-
-        return configs
-
-    def _generate_base_groups(self) -> List[str]:
-        """生成基础全局组"""
-        return [
-            "custom_proxy_group=🚀 节点选择`select`[]♻️ 自动选择`[]🎯 全球直连`.*",
-            "custom_proxy_group=♻️ 自动选择`url-test`.*`http://www.gstatic.com/generate_204`300,5,50",
-        ]
-
-    def _generate_region_groups(self) -> List[str]:
-        """生成地区分组"""
-        groups = []
-
-        for region, info in Config.REGIONS.items():
-            emoji = info['emoji']
-            regex = info['regex']
-            groups.append(
-                f"custom_proxy_group={emoji} {region}`url-test`{regex}`http://www.gstatic.com/generate_204`300,5,50"
-            )
-
-        return groups
-
-    def _generate_type_groups(self) -> List[str]:
-        """生成类型分组"""
-        groups = []
-
-        for node_type in Config.NODE_TYPES:
-            emoji = Config.EMOJIS['type'][node_type]
-            groups.append(
-                f"custom_proxy_group={emoji} {node_type}`select`.*{node_type}.*"
-            )
-
-        return groups
-
-    def _generate_tier_groups(self) -> List[str]:
-        """生成付费等级分组"""
-        groups = []
-
-        for tier in Config.TIER_LEVELS:
-            emoji = Config.EMOJIS['tier'][tier]
-            groups.append(
-                f"custom_proxy_group={emoji} {tier}`select`.*{tier}.*"
-            )
-
-        return groups
-
-    def _generate_other_region_groups(self) -> List[str]:
-        """生成其他地区分组"""
-        groups = []
-
-        # 构建排除预设地区的正则（否定前瞻）
-        exclude_patterns = []
-        for region_info in Config.REGIONS.values():
-            # 提取正则中的关键词
-            regex = region_info['regex']
-            # 去掉外层括号，提取关键词
-            keywords = regex.strip('()').split('|')
-            exclude_patterns.extend(keywords)
-
-        # 构建否定前瞻正则：(?!.*(香港|HK|日本|JP|...))
-        negative_lookahead = f"(?!.*({'|'.join(exclude_patterns)}))"
-
-        groups.append(
-            f"custom_proxy_group={Config.EMOJIS['other']} 其他`select`^{negative_lookahead}.*"
+    def to_ini(self) -> str:
+        return (
+            f"custom_proxy_group={self.name}`url-test`{self.pattern}`"
+            f"{TEST_URL}`{TEST_INTERVAL}"
         )
 
-        # 其他地区 + 各类型
-        for node_type in Config.NODE_TYPES:
-            type_emoji = Config.EMOJIS['type'][node_type]
-            # 匹配包含类型但不包含预设地区的节点
-            groups.append(
-                f"custom_proxy_group={Config.EMOJIS['other']} 其他-{type_emoji}{node_type}`select`^{negative_lookahead}.*{node_type}.*"
-            )
 
-        # 其他地区 + 各等级
-        for tier in Config.TIER_LEVELS:
-            tier_emoji = Config.EMOJIS['tier'][tier]
-            groups.append(
-                f"custom_proxy_group={Config.EMOJIS['other']} 其他-{tier_emoji}{tier}`select`^{negative_lookahead}.*{tier}.*"
-            )
+REGIONS = (
+    Region("hk", "香港", "🇭🇰", r"(?:香港)"),
+    Region("tw", "台湾", "🇹🇼", r"(?:台湾)"),
+    Region("jp", "日本", "🇯🇵", r"(?:日本|沪-日)"),
+    Region("kr", "韩国", "🇰🇷", r"(?:韩国)"),
+    Region("sg", "新加坡", "🇸🇬", r"(?:新加坡)"),
+    Region("us", "美国", "🇺🇸", r"(?:美国|沪-美)"),
+    Region("other", "其他地区", "🌍", None),
+)
 
-        # # 其他地区 + 类型 + 等级组合
-        # for node_type in Config.NODE_TYPES:
-        #     for tier in Config.TIER_LEVELS:
-        #         type_emoji = Config.EMOJIS['type'][node_type]
-        #         tier_emoji = Config.EMOJIS['tier'][tier]
-        #         groups.append(
-        #             f"custom_proxy_group={Config.EMOJIS['other']} 其他-{type_emoji}{node_type}-{tier_emoji}{tier}`select`{negative_lookahead}.*{node_type}.*{tier}.*"
-        #         )
+FAMILIES = (
+    Family("v5", "V5专属", "💎", r"(?:【V5专属】)"),
+    Family("peak", "极速晚高峰", "⚡", r"(?:【极速晚高峰2】)", "2x"),
+    Family("iplc", "IPLC", "🛫", r"(?:【IPLC】)", "1x"),
+)
 
-        return groups
+REGION_BY_KEY = {region.key: region for region in REGIONS}
+FAMILY_BY_KEY = {family.key: family for family in FAMILIES}
+MAIN_REGION_PATTERN = "(?:" + "|".join(
+    region.pattern.removeprefix("(?:").removesuffix(")")
+    for region in REGIONS
+    if region.pattern is not None
+) + ")"
 
-    def _generate_detailed_groups(self) -> List[str]:
-        """生成详细分组（地区+类型+等级），使用 url-test"""
-        groups = []
+# 当前供应商实际存在的普通线路交集。明确列出可避免生成大量永远为空的组。
+NORMAL_LAYOUT = {
+    "v5": {
+        "hk": ("2x",),
+        "tw": ("1x",),
+        "jp": ("2x",),
+        "kr": ("1x",),
+        "sg": ("2x",),
+        "us": ("1x", "2x"),
+        "other": ("2x",),
+    },
+    "peak": {
+        "hk": ("2x",),
+        "jp": ("2x",),
+        "sg": ("2x",),
+        "us": ("2x",),
+    },
+    "iplc": {
+        "hk": ("1x",),
+        "tw": ("1x",),
+        "jp": ("1x",),
+        "kr": ("1x",),
+        "sg": ("1x",),
+        "us": ("1x",),
+        "other": ("1x",),
+    },
+}
 
-        # 预设地区的详细分组
-        for region, region_info in Config.REGIONS.items():
-            region_emoji = region_info['emoji']
-            region_regex = region_info['regex']
+HOME_LAYOUT = (
+    ("v5", "hk", "2x"),
+    ("v5", "us", "2x"),
+    ("peak", "hk", "2x"),
+    ("iplc", "hk", "1x"),
+)
 
-            # 地区 + 类型
-            for node_type in Config.NODE_TYPES:
-                type_emoji = Config.EMOJIS['type'][node_type]
-                regex = f"{region_regex}.*{node_type}"
+IPV6_LAYOUT = (
+    ("iplc", "hk", "1x"),
+    ("iplc", "jp", "1x"),
+    ("iplc", "sg", "1x"),
+)
+
+# 保留旧配置中各业务组的首选策略。
+DIRECT_FIRST_RULES = {
+    "✔ ZJU内网",
+    "📺 哔哩哔哩",
+    "🌏 国内媒体",
+    "📢 谷歌FCM",
+    "Ⓜ️ 微软Bing",
+    "Ⓜ️ 微软云盘",
+    "Ⓜ️ 微软服务",
+    "🍎 苹果服务",
+    "🎮 游戏平台",
+    "🎮 暴雪",
+    "🎶 网易音乐",
+}
+
+
+def _alternation(patterns: Iterable[str]) -> str:
+    return "(?:" + "|".join(patterns) + ")"
+
+
+def build_pattern(
+    *,
+    family: Family | None = None,
+    region: Region | None = None,
+    rate: str | None = None,
+    attribute: str = "normal",
+    extra_required: Sequence[str] = (),
+) -> str:
+    """构造与节点属性无关顺序的正则表达式。"""
+
+    required: list[str] = []
+    excluded: list[str] = [META_NODE_PATTERN, TEST_NODE_PATTERN]
+
+    if family is not None:
+        required.append(family.pattern)
+
+    if region is not None:
+        if region.pattern is None:
+            excluded.append(MAIN_REGION_PATTERN)
+        else:
+            required.append(region.pattern)
+
+    if rate is not None and not (
+        family is not None and family.implicit_rate == rate
+    ):
+        required.append(RATE_PATTERNS[rate])
+
+    if attribute == "normal":
+        excluded.extend((HOME_PATTERN, IPV6_PATTERN))
+    elif attribute == "home":
+        required.append(HOME_PATTERN)
+        excluded.append(IPV6_PATTERN)
+    elif attribute == "ipv6":
+        required.append(IPV6_PATTERN)
+        excluded.append(HOME_PATTERN)
+    elif attribute == "test":
+        required.append(TEST_NODE_PATTERN)
+        excluded = [META_NODE_PATTERN]
+    else:
+        raise ValueError(f"未知节点属性: {attribute}")
+
+    required.extend(extra_required)
+    negative = "".join(f"(?!.*{pattern})" for pattern in excluded)
+    positive = "".join(f"(?=.*{pattern})" for pattern in required)
+    return f"^{negative}{positive}.*$"
+
+
+def build_auto_groups() -> list[AutoGroup]:
+    groups: list[AutoGroup] = []
+
+    for family_key, region_layout in NORMAL_LAYOUT.items():
+        family = FAMILY_BY_KEY[family_key]
+        for region_key, rates in region_layout.items():
+            region = REGION_BY_KEY[region_key]
+            for rate in rates:
                 groups.append(
-                    f"custom_proxy_group={region_emoji}{region}-{type_emoji}{node_type}`url-test`{regex}`http://www.gstatic.com/generate_204`300,5,50"
+                    AutoGroup(
+                        name=f"♻️ {family.name}·{region.name}·{rate}",
+                        pattern=build_pattern(
+                            family=family,
+                            region=region,
+                            rate=rate,
+                            attribute="normal",
+                        ),
+                        family=family_key,
+                        region=region_key,
+                        rate=rate,
+                        attribute="normal",
+                    )
                 )
 
-            # 地区 + 等级
-            for tier in Config.TIER_LEVELS:
-                tier_emoji = Config.EMOJIS['tier'][tier]
-                regex = f"{region_regex}.*{tier}"
-                groups.append(
-                    f"custom_proxy_group={region_emoji}{region}-{tier_emoji}{tier}`url-test`{regex}`http://www.gstatic.com/generate_204`300,5,50"
-                )
+    for family_key, region_key, rate in HOME_LAYOUT:
+        family = FAMILY_BY_KEY[family_key]
+        region = REGION_BY_KEY[region_key]
+        groups.append(
+            AutoGroup(
+                name=f"♻️ {family.name}·{region.name}·家宽·{rate}",
+                pattern=build_pattern(
+                    family=family,
+                    region=region,
+                    rate=rate,
+                    attribute="home",
+                ),
+                family=family_key,
+                region=region_key,
+                rate=rate,
+                attribute="home",
+            )
+        )
 
-            # # 地区 + 类型 + 等级
-            # for node_type in Config.NODE_TYPES:
-            #     for tier in Config.TIER_LEVELS:
-            #         type_emoji = Config.EMOJIS['type'][node_type]
-            #         tier_emoji = Config.EMOJIS['tier'][tier]
-            #         regex = f"{region_regex}.*{node_type}.*{tier}"
-            #         groups.append(
-            #             f"custom_proxy_group={region_emoji}{region}-{type_emoji}{node_type}-{tier_emoji}{tier}`url-test`{regex}`http://www.gstatic.com/generate_204`300,5,50"
-            #         )
+    for family_key, region_key, rate in IPV6_LAYOUT:
+        family = FAMILY_BY_KEY[family_key]
+        region = REGION_BY_KEY[region_key]
+        groups.append(
+            AutoGroup(
+                name=f"♻️ {family.name}·{region.name}·IPv6·{rate}",
+                pattern=build_pattern(
+                    family=family,
+                    region=region,
+                    rate=rate,
+                    attribute="ipv6",
+                ),
+                family=family_key,
+                region=region_key,
+                rate=rate,
+                attribute="ipv6",
+            )
+        )
 
-        return groups
-
-    def _generate_ruleset_groups(self, rulesets: List[Dict]) -> List[str]:
-        """根据 ruleset 生成对应的规则组"""
-        groups = []
-        processed_names = set()
-
-        for ruleset in rulesets:
-            name = ruleset['name']
-
-            # 去重
-            if name in processed_names:
-                continue
-            processed_names.add(name)
-
-            # 检查是否是特殊规则集
-            is_special = False
-            for special_name, special_config in Config.SPECIAL_RULESETS.items():
-                if special_name in name:
-                    options = '`'.join(special_config['options'])
-                    groups.append(f"custom_proxy_group={name}`select`{options}")
-                    is_special = True
-                    break
-
-            if is_special:
-                continue
-
-            # 普通规则集：提供所有节点组选项
-            options = self._build_ruleset_options(name)
-            groups.append(f"custom_proxy_group={name}`select`{options}")
-
-        return groups
-
-    def _build_ruleset_options(self, ruleset_name: str) -> str:
-        """构建规则集的选项列表"""
-        options = []
-
-        # 基础选项
-        options.extend([
-            '[]🚀 节点选择',
-            '[]♻️ 自动选择',
-            '[]🎯 全球直连',
-        ])
-
-        # 添加地区组
-        for region, info in Config.REGIONS.items():
-            emoji = info['emoji']
-            options.append(f'[]{emoji} {region}')
-
-        # 添加类型组
-        for node_type in Config.NODE_TYPES:
-            emoji = Config.EMOJIS['type'][node_type]
-            options.append(f'[]{emoji} {node_type}')
-
-        # 添加等级组
-        for tier in Config.TIER_LEVELS:
-            emoji = Config.EMOJIS['tier'][tier]
-            options.append(f'[]{emoji} {tier}')
-
-        # 添加其他地区组（只添加主要的）
-        for node_type in Config.NODE_TYPES:
-            type_emoji = Config.EMOJIS['type'][node_type]
-            options.append(f'[]{Config.EMOJIS["other"]} 其他-{type_emoji}{node_type}')
-
-        # 特殊规则集优化
-        if '媒体' in ruleset_name or 'NETFLIX' in ruleset_name or 'YouTube' in ruleset_name:
-            # 媒体类优先推荐原生节点
-            options.insert(3, f'[]{Config.EMOJIS["type"]["原生"]} 原生')
-
-        if '电报' in ruleset_name or 'Telegram' in ruleset_name:
-            # 电报优先推荐新加坡和香港
-            if '新加坡' in Config.REGIONS:
-                options.insert(3, f'[]{Config.REGIONS["新加坡"]["emoji"]} 新加坡')
-            if '香港' in Config.REGIONS:
-                options.insert(3, f'[]{Config.REGIONS["香港"]["emoji"]} 香港')
-
-        # 添加通配符（匹配所有节点）
-        options.append('.*')
-
-        return '`'.join(options)
-
-    def _extract_group_names(self, configs: List[str]) -> List[str]:
-        """提取所有代理组名称"""
-        names = []
-        for config in configs:
-            match = re.match(r'custom_proxy_group=([^`]+)`', config)
-            if match:
-                names.append(match.group(1))
-        return names
+    return groups
 
 
-def main():
-    """主函数"""
+def group_refs(names: Iterable[str]) -> list[str]:
+    return [f"[]{name}" for name in names]
 
-    output_file = 'pref_generated.ini'
 
-    # 生成代理组
-    generator = ProxyGroupGenerator()
-    group_configs = generator.generate_all_groups()
+def select_group(name: str, options: Sequence[str], pattern: str | None = None) -> str:
+    tokens = list(options)
+    if pattern:
+        tokens.append(pattern)
+    if not tokens:
+        raise ValueError(f"手动组 {name} 没有任何选项")
+    return f"custom_proxy_group={name}`select`" + "`".join(tokens)
 
-    # 构建新的 clash_proxy_group 段
-    new_clash_section = "[clash_proxy_group]\n"
-    new_clash_section += ";自动生成的代理组配置\n"
-    new_clash_section += ";生成时间: " + __import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M:%S') + "\n"
-    new_clash_section += f";共 {len(group_configs)} 个代理组\n\n"
-    new_clash_section += '\n'.join(group_configs) + "\n"
 
-    # 写入新文件
-    with open(output_file, 'w', encoding='utf-8') as f:
-        f.write(new_clash_section)
+def auto_names(
+    groups: Sequence[AutoGroup],
+    *,
+    family: str | None = None,
+    region: str | None = None,
+    rate: str | None = None,
+    attribute: str | None = None,
+) -> list[str]:
+    return [
+        group.name
+        for group in groups
+        if (family is None or group.family == family)
+        and (region is None or group.region == region)
+        and (rate is None or group.rate == rate)
+        and (attribute is None or group.attribute == attribute)
+    ]
 
-    print(f"\n✅ 配置生成完成!")
-    print(f"📊 统计信息:")
-    print(f"  - 生成代理组: {len(group_configs)} 个")
-    print(f"  - 预设地区: {len(Config.REGIONS)} 个")
-    print(f"  - 节点类型: {len(Config.NODE_TYPES)} 个")
-    print(f"  - 付费等级: {len(Config.TIER_LEVELS)} 个")
-    print(f"📝 输出文件: {output_file}")
+
+def build_coarse_groups(auto_groups: Sequence[AutoGroup]) -> tuple[list[str], list[str]]:
+    """返回粗分组配置行及可暴露给业务规则组的粗分组名称。"""
+
+    lines: list[str] = []
+    exposed_names: list[str] = []
+
+    for region in REGIONS:
+        name = f"{region.emoji} {region.name}"
+        lines.append(
+            select_group(
+                name,
+                group_refs(auto_names(auto_groups, region=region.key, attribute="normal")),
+                build_pattern(region=region, attribute="normal"),
+            )
+        )
+        exposed_names.append(name)
+
+    for family in FAMILIES:
+        name = f"{family.emoji} {family.name}"
+        lines.append(
+            select_group(
+                name,
+                group_refs(auto_names(auto_groups, family=family.key, attribute="normal")),
+                build_pattern(family=family, attribute="normal"),
+            )
+        )
+        exposed_names.append(name)
+
+    for rate, emoji in (("1x", "💰"), ("2x", "🚀")):
+        name = f"{emoji} {rate}节点"
+        # IPLC 没有显式 x1，1x 粗分组需同时识别 IPLC。
+        if rate == "1x":
+            raw_pattern = build_pattern(
+                attribute="normal",
+                extra_required=(_alternation((RATE_PATTERNS["1x"], FAMILY_BY_KEY["iplc"].pattern)),),
+            )
+        else:
+            raw_pattern = build_pattern(rate=rate, attribute="normal")
+        lines.append(
+            select_group(
+                name,
+                group_refs(auto_names(auto_groups, rate=rate, attribute="normal")),
+                raw_pattern,
+            )
+        )
+        exposed_names.append(name)
+
+    shanghai_name = "🏙️ 沪入口"
+    lines.append(
+        select_group(
+            shanghai_name,
+            [],
+            build_pattern(attribute="normal", extra_required=(r"(?:沪-(?:日|美))",)),
+        )
+    )
+    exposed_names.append(shanghai_name)
+
+    home_name = "🏠 家宽节点"
+    lines.append(
+        select_group(
+            home_name,
+            group_refs(auto_names(auto_groups, attribute="home")),
+            build_pattern(attribute="home"),
+        )
+    )
+    exposed_names.append(home_name)
+
+    ipv6_name = "🌐 IPv6节点"
+    lines.append(
+        select_group(
+            ipv6_name,
+            group_refs(auto_names(auto_groups, attribute="ipv6")),
+            build_pattern(attribute="ipv6"),
+        )
+    )
+    exposed_names.append(ipv6_name)
+
+    # 测试组仅放在总入口中，不直接暴露给业务规则组。
+    lines.append(
+        select_group("🧪 测试节点", [], build_pattern(attribute="test"))
+    )
+
+    return lines, exposed_names
+
+
+def parse_ruleset_names(pref_text: str) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    for raw_line in pref_text.splitlines():
+        line = raw_line.strip()
+        if not line.startswith("ruleset="):
+            continue
+        name = line.removeprefix("ruleset=").split(",", 1)[0].strip()
+        if name and name not in seen:
+            names.append(name)
+            seen.add(name)
+    return names
+
+
+def business_options(
+    rule_name: str,
+    auto_groups: Sequence[AutoGroup],
+    coarse_names: Sequence[str],
+) -> list[str]:
+    auto_refs = group_refs(group.name for group in auto_groups)
+    coarse_refs = group_refs(coarse_names)
+    proxy_catalog = ["[]🚀 节点选择", *auto_refs, *coarse_refs]
+
+    if rule_name == "🎯 全球直连":
+        return ["[]DIRECT", "[]🚀 节点选择"]
+    if rule_name in {"🛑 广告拦截", "🍃 应用净化"}:
+        return ["[]REJECT", "[]DIRECT"]
+    if rule_name == "🎶 网易音乐":
+        return [
+            "[]DIRECT",
+            *proxy_catalog,
+            r"(?:网易|音乐|解锁|Music|NetEase)",
+        ]
+    if rule_name in DIRECT_FIRST_RULES:
+        return ["[]DIRECT", *proxy_catalog]
+    return [*proxy_catalog, "[]DIRECT"]
+
+
+def build_group_section(pref_text: str) -> str:
+    auto_groups = build_auto_groups()
+    coarse_lines, coarse_names = build_coarse_groups(auto_groups)
+
+    root_names = [*coarse_names, "🧪 测试节点"]
+    root_line = select_group(
+        "🚀 节点选择",
+        ["[]DIRECT", *group_refs(root_names)],
+    )
+
+    rule_lines = [
+        select_group(
+            rule_name,
+            business_options(rule_name, auto_groups, coarse_names),
+        )
+        for rule_name in parse_ruleset_names(pref_text)
+        if rule_name != "🚀 节点选择"
+    ]
+
+    sections = [
+        ";由 custom_proxy_group.py 自动生成，请勿手动编辑",
+        f";自动测速细分组: {len(auto_groups)} 个；手动粗分组: {len(coarse_lines)} 个",
+        "",
+        ";总入口",
+        root_line,
+        "",
+        ";业务规则组：每个规则组均可直接选择不同的自动细分策略",
+        *rule_lines,
+        "",
+        ";手动粗分组",
+        *coarse_lines,
+        "",
+        ";自动细分组：线路 + 地区 + 倍率 + 特殊属性",
+        *(group.to_ini() for group in auto_groups),
+    ]
+    return "\n".join(sections).rstrip() + "\n"
+
+
+def replace_group_section(pref_text: str, generated_section: str) -> str:
+    lines = pref_text.splitlines(keepends=True)
+    marker_indexes = [
+        index for index, line in enumerate(lines) if line.strip() == GROUP_MARKER
+    ]
+    if len(marker_indexes) != 2:
+        raise ValueError(
+            f"pref.ini 必须恰好包含两个 {GROUP_MARKER!r}，实际找到 {len(marker_indexes)} 个"
+        )
+
+    start, end = marker_indexes
+    newline = "\r\n" if any(line.endswith("\r\n") for line in lines) else "\n"
+    rendered = generated_section.replace("\n", newline)
+    if not lines[start].endswith(("\n", "\r")):
+        lines[start] += newline
+    return "".join(lines[: start + 1]) + rendered + "".join(lines[end:])
+
+
+def generate(input_path: Path, output_path: Path) -> tuple[int, int, int]:
+    pref_text = input_path.read_text(encoding="utf-8")
+    auto_groups = build_auto_groups()
+    coarse_lines, _ = build_coarse_groups(auto_groups)
+    ruleset_names = parse_ruleset_names(pref_text)
+    generated_section = build_group_section(pref_text)
+    output_text = replace_group_section(pref_text, generated_section)
+    output_path.write_text(output_text, encoding="utf-8", newline="")
+    business_rule_count = sum(name != "🚀 节点选择" for name in ruleset_names)
+    return business_rule_count, len(coarse_lines), len(auto_groups)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=Path("pref.ini"))
+    parser.add_argument("--output", type=Path, default=Path("pref_generated.ini"))
+    return parser.parse_args()
+
+
+def main() -> None:
+    # 统一为 UTF-8，避免 Windows 默认 GBK 导致中文摘要乱码。
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    args = parse_args()
+    rule_count, coarse_count, auto_count = generate(args.input, args.output)
+    # Windows 终端可能仍使用 GBK，避免在命令行摘要中输出 emoji。
+    print("配置生成完成")
+    print(f"  - 业务规则组: {rule_count} 个")
+    print(f"  - 手动粗分组: {coarse_count} 个")
+    print(f"  - 自动细分组: {auto_count} 个")
+    print(f"  - 输出文件: {args.output}")
 
 
 if __name__ == "__main__":
