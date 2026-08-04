@@ -4,9 +4,10 @@
 
 设计原则：
 1. 业务规则组和粗粒度属性组使用 ``select``，由用户手动选择策略。
-2. “线路 + 地区 + 倍率 + 特殊属性”细分组使用 ``url-test`` 自动测速。
+2. “线路 + 地区 + 特殊属性”细分组使用 ``url-test`` 自动测速。
 3. 常规、家宽、IPv6、测试节点互相隔离。
 4. 读取完整的 pref.ini，只替换两个“设置分组标志位”之间的内容。
+5. 倍率属于供应商易变元数据，不参与自动组名称和硬过滤。
 """
 
 from __future__ import annotations
@@ -55,9 +56,8 @@ class Family:
 class AutoGroup:
     name: str
     pattern: str
-    family: str
-    region: str
-    rate: str
+    family: str | None
+    region: str | None
     attribute: str
 
     def to_ini(self) -> str:
@@ -91,46 +91,28 @@ MAIN_REGION_PATTERN = "(?:" + "|".join(
     if region.pattern is not None
 ) + ")"
 
-# 当前供应商实际存在的普通线路交集。明确列出可避免生成大量永远为空的组。
+# 当前供应商实际存在的普通线路交集。自动组只使用稳定属性，倍率变化不会
+# 导致组变空。明确列出可避免生成大量永远为空的组。
 NORMAL_LAYOUT = {
-    "v5": {
-        "hk": ("2x",),
-        "tw": ("1x",),
-        "jp": ("2x",),
-        "kr": ("1x",),
-        "sg": ("2x",),
-        "us": ("1x", "2x"),
-        "other": ("2x",),
-    },
-    "peak": {
-        "hk": ("2x",),
-        "jp": ("2x",),
-        "sg": ("2x",),
-        "us": ("2x",),
-    },
-    "iplc": {
-        "hk": ("1x",),
-        "tw": ("1x",),
-        "jp": ("1x",),
-        "kr": ("1x",),
-        "sg": ("1x",),
-        "us": ("1x",),
-        "other": ("1x",),
-    },
+    "v5": ("hk", "tw", "jp", "kr", "sg", "us", "other"),
+    "peak": ("hk", "jp", "sg", "us"),
+    "iplc": ("hk", "tw", "jp", "kr", "sg", "us", "other"),
 }
 
 HOME_LAYOUT = (
-    ("v5", "hk", "2x"),
-    ("v5", "us", "2x"),
-    ("peak", "hk", "2x"),
-    ("iplc", "hk", "1x"),
+    ("v5", "hk"),
+    ("v5", "us"),
+    ("peak", "hk"),
+    ("iplc", "hk"),
 )
 
 IPV6_LAYOUT = (
-    ("iplc", "hk", "1x"),
-    ("iplc", "jp", "1x"),
-    ("iplc", "sg", "1x"),
+    ("iplc", "hk"),
+    ("iplc", "jp"),
+    ("iplc", "sg"),
 )
+
+ADAPTIVE_GROUP_NAME = "♻️ 常规节点·倍率自适应"
 
 # 保留旧配置中各业务组的首选策略。
 DIRECT_FIRST_RULES = {
@@ -200,63 +182,64 @@ def build_pattern(
 
 
 def build_auto_groups() -> list[AutoGroup]:
-    groups: list[AutoGroup] = []
+    groups: list[AutoGroup] = [
+        AutoGroup(
+            name=ADAPTIVE_GROUP_NAME,
+            pattern=build_pattern(attribute="normal"),
+            family=None,
+            region=None,
+            attribute="normal",
+        )
+    ]
 
-    for family_key, region_layout in NORMAL_LAYOUT.items():
+    for family_key, region_keys in NORMAL_LAYOUT.items():
         family = FAMILY_BY_KEY[family_key]
-        for region_key, rates in region_layout.items():
+        for region_key in region_keys:
             region = REGION_BY_KEY[region_key]
-            for rate in rates:
-                groups.append(
-                    AutoGroup(
-                        name=f"♻️ {family.name}·{region.name}·{rate}",
-                        pattern=build_pattern(
-                            family=family,
-                            region=region,
-                            rate=rate,
-                            attribute="normal",
-                        ),
-                        family=family_key,
-                        region=region_key,
-                        rate=rate,
+            groups.append(
+                AutoGroup(
+                    name=f"♻️ {family.name}·{region.name}",
+                    pattern=build_pattern(
+                        family=family,
+                        region=region,
                         attribute="normal",
-                    )
+                    ),
+                    family=family_key,
+                    region=region_key,
+                    attribute="normal",
                 )
+            )
 
-    for family_key, region_key, rate in HOME_LAYOUT:
+    for family_key, region_key in HOME_LAYOUT:
         family = FAMILY_BY_KEY[family_key]
         region = REGION_BY_KEY[region_key]
         groups.append(
             AutoGroup(
-                name=f"♻️ {family.name}·{region.name}·家宽·{rate}",
+                name=f"♻️ {family.name}·{region.name}·家宽",
                 pattern=build_pattern(
                     family=family,
                     region=region,
-                    rate=rate,
                     attribute="home",
                 ),
                 family=family_key,
                 region=region_key,
-                rate=rate,
                 attribute="home",
             )
         )
 
-    for family_key, region_key, rate in IPV6_LAYOUT:
+    for family_key, region_key in IPV6_LAYOUT:
         family = FAMILY_BY_KEY[family_key]
         region = REGION_BY_KEY[region_key]
         groups.append(
             AutoGroup(
-                name=f"♻️ {family.name}·{region.name}·IPv6·{rate}",
+                name=f"♻️ {family.name}·{region.name}·IPv6",
                 pattern=build_pattern(
                     family=family,
                     region=region,
-                    rate=rate,
                     attribute="ipv6",
                 ),
                 family=family_key,
                 region=region_key,
-                rate=rate,
                 attribute="ipv6",
             )
         )
@@ -282,7 +265,6 @@ def auto_names(
     *,
     family: str | None = None,
     region: str | None = None,
-    rate: str | None = None,
     attribute: str | None = None,
 ) -> list[str]:
     return [
@@ -290,8 +272,8 @@ def auto_names(
         for group in groups
         if (family is None or group.family == family)
         and (region is None or group.region == region)
-        and (rate is None or group.rate == rate)
         and (attribute is None or group.attribute == attribute)
+        and group.family is not None
     ]
 
 
@@ -336,7 +318,7 @@ def build_coarse_groups(auto_groups: Sequence[AutoGroup]) -> tuple[list[str], li
         lines.append(
             select_group(
                 name,
-                group_refs(auto_names(auto_groups, rate=rate, attribute="normal")),
+                [f"[]{ADAPTIVE_GROUP_NAME}"],
                 raw_pattern,
             )
         )
@@ -439,7 +421,8 @@ def build_group_section(pref_text: str) -> str:
 
     sections = [
         ";由 custom_proxy_group.py 自动生成，请勿手动编辑",
-        f";自动测速细分组: {len(auto_groups)} 个；手动粗分组: {len(coarse_lines)} 个",
+        f";倍率自适应自动组: {len(auto_groups)} 个；手动粗分组: {len(coarse_lines)} 个",
+        ";自动组不按倍率硬过滤，供应商修改 x1/x2/×2 后仍可继续选路",
         "",
         ";总入口",
         root_line,
@@ -450,7 +433,7 @@ def build_group_section(pref_text: str) -> str:
         ";手动粗分组",
         *coarse_lines,
         "",
-        ";自动细分组：线路 + 地区 + 倍率 + 特殊属性",
+        ";自动细分组：线路 + 地区 + 特殊属性（倍率自适应）",
         *(group.to_ini() for group in auto_groups),
     ]
     return "\n".join(sections).rstrip() + "\n"
