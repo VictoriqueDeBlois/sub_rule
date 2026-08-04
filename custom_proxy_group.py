@@ -23,6 +23,12 @@ from typing import Iterable, Sequence
 GROUP_MARKER = ";设置分组标志位"
 TEST_URL = "http://www.gstatic.com/generate_204"
 TEST_INTERVAL = "300,5,50"
+GITHUB_CDN_BASE = "https://testingcf.jsdelivr.net/gh"
+RAW_GITHUB_URL_PATTERN = re.compile(
+    r"https://raw\.githubusercontent\.com/"
+    r"(?P<owner>[^/\s,]+)/(?P<repo>[^/\s,]+)/"
+    r"(?:(?:refs/heads/)?)(?P<ref>[^/\s,]+)/(?P<path>[^\s,]+)"
+)
 
 # 供应商会把公告和分隔线伪装成节点，所有正常匹配都应排除它们。
 META_NODE_PATTERN = r"(?:👇|不显示[xX×]?2节点|-{10,})"
@@ -457,6 +463,18 @@ def replace_group_section(pref_text: str, generated_section: str) -> str:
     return "".join(lines[: start + 1]) + rendered + "".join(lines[end:])
 
 
+def rewrite_github_raw_urls(pref_text: str) -> str:
+    """将 GitHub Raw 地址改写为服务器可快速访问的 jsDelivr 地址。"""
+
+    def replace(match: re.Match[str]) -> str:
+        return (
+            f"{GITHUB_CDN_BASE}/{match.group('owner')}/{match.group('repo')}"
+            f"@{match.group('ref')}/{match.group('path')}"
+        )
+
+    return RAW_GITHUB_URL_PATTERN.sub(replace, pref_text)
+
+
 def generate(input_path: Path, output_path: Path) -> tuple[int, int, int]:
     pref_text = input_path.read_text(encoding="utf-8")
     auto_groups = build_auto_groups()
@@ -464,6 +482,7 @@ def generate(input_path: Path, output_path: Path) -> tuple[int, int, int]:
     ruleset_names = parse_ruleset_names(pref_text)
     generated_section = build_group_section(pref_text)
     output_text = replace_group_section(pref_text, generated_section)
+    output_text = rewrite_github_raw_urls(output_text)
     output_path.write_text(output_text, encoding="utf-8", newline="")
     business_rule_count = sum(name != "🚀 节点选择" for name in ruleset_names)
     return business_rule_count, len(coarse_lines), len(auto_groups)

@@ -99,6 +99,22 @@ class ProxyGroupGeneratorTests(unittest.TestCase):
         }
         self.assertEqual(references - defined, set())
 
+    def test_github_raw_urls_are_rewritten_to_fast_cdn(self):
+        text = (
+            "ruleset=A,https://raw.githubusercontent.com/owner/repo/master/a.list\n"
+            "ruleset=B,https://raw.githubusercontent.com/owner/repo/refs/heads/main/b.list\n"
+        )
+        rewritten = generator.rewrite_github_raw_urls(text)
+        self.assertNotIn("raw.githubusercontent.com", rewritten)
+        self.assertIn(
+            "https://testingcf.jsdelivr.net/gh/owner/repo@master/a.list",
+            rewritten,
+        )
+        self.assertIn(
+            "https://testingcf.jsdelivr.net/gh/owner/repo@main/b.list",
+            rewritten,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
