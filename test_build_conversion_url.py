@@ -85,14 +85,15 @@ class ProviderParserTests(unittest.TestCase):
 
 
 class ConversionUrlTests(unittest.TestCase):
-    def test_defaults_use_self_hosted_converter_and_config(self):
+    def test_defaults_use_self_hosted_converter_and_github_raw_config(self):
         self.assertEqual(
             tool.DEFAULT_CONVERTER,
             "https://sub.graywolf.top/sub",
         )
         self.assertEqual(
             tool.DEFAULT_CONFIG,
-            "https://file.graywolf.top/sub-rule/pref_generated.ini",
+            "https://raw.githubusercontent.com/VictoriqueDeBlois/"
+            "sub_rule/refs/heads/master/pref_generated.ini",
         )
 
     def test_build_url_encodes_nested_subscription_as_one_parameter(self):

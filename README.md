@@ -32,10 +32,11 @@ python build_conversion_url.py
 默认使用自建服务：
 
 - 转换后端：`https://sub.graywolf.top/sub`
-- 配置文件：`https://file.graywolf.top/sub-rule/pref_generated.ini`
+- 配置文件：`https://raw.githubusercontent.com/VictoriqueDeBlois/sub_rule/refs/heads/master/pref_generated.ini`
 
 `sub.graywolf.top` 的根路径仍为原有 SubWeb；`/sub`、`/version` 和 `/inspect`
-由 SubConverter-Extended 提供。
+由 SubConverter-Extended 提供。SubWeb 首页也默认使用该后端，并保留 GitHub Raw
+形式的远程配置地址。
 
 外层存在多个 provider 时，先查看错误消息列出的名称，再指定需要的 provider：
 

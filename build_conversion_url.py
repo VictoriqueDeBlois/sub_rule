@@ -22,7 +22,10 @@ from urllib.request import Request, urlopen
 
 
 DEFAULT_CONVERTER = "https://sub.graywolf.top/sub"
-DEFAULT_CONFIG = "https://file.graywolf.top/sub-rule/pref_generated.ini"
+DEFAULT_CONFIG = (
+    "https://raw.githubusercontent.com/VictoriqueDeBlois/"
+    "sub_rule/refs/heads/master/pref_generated.ini"
+)
 DEFAULT_USER_AGENT = "clash.meta/1.19.20"
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
