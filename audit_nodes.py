@@ -19,7 +19,6 @@ def read_nodes(path):
 
 def audit(nodes):
     groups = generator.build_auto_groups()
-    rates = generator.rate_patterns()
     counts = Counter()
     errors = []
     for index, node in enumerate(nodes, 1):
@@ -30,18 +29,22 @@ def audit(nodes):
             if hits:
                 errors.append((index, "非生产节点进入自动组"))
             continue
-        details = [g for g in hits if g.family]
-        if len(details) != 1:
-            errors.append((index, f"细分组命中 {len(details)} 次"))
+        if re.search(generator.other_pattern(), name):
+            counts["手动其他地区"] += 1
+            if hits:
+                errors.append((index, "其他地区进入自动组"))
             continue
-        attribute = details[0].attribute
+        attribute = "home" if "家宽" in name else "ipv6" if "ipv6" in name.lower() else "normal"
         counts[attribute] += 1
-        if (len(hits) == 2) != (attribute == "normal"):
-            errors.append((index, "常规测速组与属性不符"))
-        if attribute == "normal" and "rate" in node:
-            matched = [int(k.removesuffix("x")) for k, pattern in rates.items() if re.search(pattern, name)]
-            if matched != [float(node["rate"])]:
-                errors.append((index, "倍率不符"))
+        regional = [g for g in hits if g.region and (not g.family or attribute != "normal")]
+        if len(regional) != 1 or any(g.attribute != attribute for g in hits):
+            errors.append((index, "地区或属性匹配错误"))
+        if attribute == "normal":
+            global_hits = [g for g in hits if g.region is None]
+            if len(global_hits) != 1:
+                errors.append((index, "跨地区倍率组不唯一"))
+        if "rate" in node and any(float(g.rate[:-1]) != float(node["rate"]) for g in hits):
+            errors.append((index, "倍率不符"))
     return counts, errors
 
 

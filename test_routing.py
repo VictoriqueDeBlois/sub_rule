@@ -9,9 +9,8 @@ from audit_nodes import audit
 class RoutingTests(unittest.TestCase):
     def test_new_routes(self):
         for node, expected in [
-            ("【V5专属】沪日-日本09 X2（家宽）-new1", "V5专属·日本·家宽"),
-            ("【V5专属】广日-加拿大01-家宽 X2", "V5专属·其他地区·家宽"),
-            ("【极速晚高峰2】台湾01×2-new1", "极速晚高峰·台湾"),
+            ("【V5专属】沪日-日本09 X2（家宽）-new1", "V5专属·日本·家宽 · 2x"),
+            ("【极速晚高峰2】台湾01×2-new1", "极速晚高峰·台湾 · 2x"),
         ]:
             matches = [g.name for g in gen.build_auto_groups()
                        if g.family and re.search(g.pattern, node)]
@@ -43,7 +42,7 @@ class RoutingTests(unittest.TestCase):
         rules = [row for row in text.splitlines() if row.startswith("ruleset=")]
         self.assertTrue(rules[-2].endswith("[]GEOIP,CN"))
         self.assertTrue(rules[-1].endswith("[]FINAL"))
-        self.assertIn("🚀 节点选择`select`[]♻️ IPLC·香港", text)
+        self.assertIn("🚀 节点选择`select`[]🇭🇰 香港 · 1x", text)
         self.assertIn("✔ ZJU内网`select`[]DIRECT", text)
         self.assertIn("💬 Ai平台`select`[]🚀 节点选择`[]🇺🇸 美国", text)
 

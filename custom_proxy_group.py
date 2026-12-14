@@ -7,7 +7,7 @@
 2. “线路 + 地区 + 特殊属性”细分组使用 ``url-test`` 自动测速。
 3. 常规、家宽、IPv6、测试节点互相隔离。
 4. 读取完整的 pref.ini，只替换两个“设置分组标志位”之间的内容。
-5. 倍率属于供应商易变元数据，不参与自动组名称和硬过滤。
+5. 自动组均限定倍率和主要地区，其他地区仅手选。
 """
 
 from __future__ import annotations
@@ -65,6 +65,7 @@ class AutoGroup:
     family: str | None
     region: str | None
     attribute: str
+    rate: str | None = None
 
     def to_ini(self) -> str:
         return (
@@ -97,19 +98,18 @@ MAIN_REGION_PATTERN = "(?:" + "|".join(
     if region.pattern is not None
 ) + ")"
 
-# 当前供应商实际存在的普通线路交集。自动组只使用稳定属性，倍率变化不会
-# 导致组变空。明确列出可避免生成大量永远为空的组。
+# 线路细分组也只测速指定倍率，其他倍率仍可从手动菜单选择。
+FAMILY_RATES = {"v5": "2x", "peak": "2x", "iplc": "1x"}
 NORMAL_LAYOUT = {
-    "v5": ("hk", "tw", "jp", "kr", "sg", "us", "other"),
+    "v5": ("hk", "tw", "jp", "kr", "sg", "us"),
     "peak": ("hk", "tw", "jp", "sg", "us"),
-    "iplc": ("hk", "tw", "jp", "kr", "sg", "us", "other"),
+    "iplc": ("hk", "tw", "jp", "kr", "sg", "us"),
 }
 
 HOME_LAYOUT = (
     ("v5", "hk"),
     ("v5", "us"),
     ("v5", "jp"),
-    ("v5", "other"),
     ("peak", "hk"),
     ("iplc", "hk"),
 )
@@ -120,7 +120,7 @@ IPV6_LAYOUT = (
     ("iplc", "sg"),
 )
 
-ADAPTIVE_GROUP_NAME = "♻️ 常规节点·倍率自适应"
+OTHER_GROUP = "🌍 其他地区"
 
 # 保留旧配置中各业务组的首选策略。
 DIRECT_FIRST_RULES = {
@@ -178,6 +178,8 @@ def build_pattern(
     elif attribute == "ipv6":
         required.append(IPV6_PATTERN)
         excluded.append(HOME_PATTERN)
+    elif attribute == "all":
+        pass  # 手动其他地区同时展示家宽和 IPv6
     elif attribute == "test":
         required.append(TEST_NODE_PATTERN)
         excluded = [META_NODE_PATTERN]
@@ -191,15 +193,22 @@ def build_pattern(
 
 
 def build_auto_groups() -> list[AutoGroup]:
-    groups: list[AutoGroup] = [
-        AutoGroup(
-            name=ADAPTIVE_GROUP_NAME,
-            pattern=build_pattern(attribute="normal"),
-            family=None,
-            region=None,
-            attribute="normal",
-        )
-    ]
+    groups: list[AutoGroup] = []
+    for region in REGIONS:
+        if region.pattern is None:
+            continue
+        for rate in RATE_PATTERNS:
+            groups.append(AutoGroup(
+                name=f"{region.emoji} {region.name} · {rate}",
+                pattern=build_pattern(region=region, rate=rate),
+                family=None, region=region.key, attribute="normal", rate=rate,
+            ))
+    for rate, pattern in rate_patterns().items():
+        emoji = "💰" if rate == "1x" else "🚀"
+        groups.append(AutoGroup(
+            name=f"{emoji} {rate}节点", pattern=pattern,
+            family=None, region=None, attribute="normal", rate=rate,
+        ))
 
     normal = [(key, region) for key, regions in NORMAL_LAYOUT.items() for region in regions]
     for attribute, suffix, layout in (
@@ -210,9 +219,11 @@ def build_auto_groups() -> list[AutoGroup]:
         for family_key, region_key in layout:
             family = FAMILY_BY_KEY[family_key]
             region = REGION_BY_KEY[region_key]
+            rate = FAMILY_RATES[family_key]
             groups.append(AutoGroup(
-                name=f"♻️ {family.name}·{region.name}{suffix}",
-                pattern=build_pattern(family=family, region=region, attribute=attribute),
+                name=f"♻️ {family.name}·{region.name}{suffix} · {rate}",
+                pattern=build_pattern(family=family, region=region, attribute=attribute, rate=rate),
+                rate=rate,
                 family=family_key,
                 region=region_key,
                 attribute=attribute,
@@ -252,25 +263,21 @@ def auto_names(
 
 
 def rate_patterns() -> dict[str, str]:
-    return {rate: build_pattern(rate=rate) for rate in RATE_PATTERNS}
+    return {
+        rate: build_pattern(rate=rate, extra_required=(MAIN_REGION_PATTERN,))
+        for rate in RATE_PATTERNS
+    }
+
+
+def other_pattern() -> str:
+    return build_pattern(region=REGION_BY_KEY["other"], attribute="all")
 
 
 def build_coarse_groups(auto_groups: Sequence[AutoGroup]) -> tuple[list[str], list[str]]:
     """返回粗分组配置行及可暴露给业务规则组的粗分组名称。"""
 
-    lines: list[str] = []
-    exposed_names: list[str] = []
-
-    for region in REGIONS:
-        name = f"{region.emoji} {region.name}"
-        lines.append(
-            select_group(
-                name,
-                group_refs(auto_names(auto_groups, region=region.key, attribute="normal")),
-                build_pattern(region=region, attribute="normal"),
-            )
-        )
-        exposed_names.append(name)
+    lines = [select_group(OTHER_GROUP, [], other_pattern())]
+    exposed_names = [OTHER_GROUP]
 
     for family in FAMILIES:
         name = f"{family.emoji} {family.name}"
@@ -281,12 +288,6 @@ def build_coarse_groups(auto_groups: Sequence[AutoGroup]) -> tuple[list[str], li
                 build_pattern(family=family, attribute="normal"),
             )
         )
-        exposed_names.append(name)
-
-    for rate, pattern in rate_patterns().items():
-        emoji = "💰" if rate == "1x" else "🚀"
-        name = f"{emoji} {rate}节点"
-        lines.append(select_group(name, [], pattern))
         exposed_names.append(name)
 
     for name, pattern in (
@@ -333,21 +334,30 @@ def parse_ruleset_names(pref_text: str) -> list[str]:
     return names
 
 
+def routing_choices(groups: Sequence[AutoGroup], preferred: Sequence[str] = ()) -> list[str]:
+    """业务直接引用自动组。常规线路细分仍可从对应线路菜单进入。"""
+    regions = [r.key for r in REGIONS]
+    order = list(dict.fromkeys([*preferred, *regions]))
+    choices = [g.name for key in order for g in groups
+               if g.family is None and g.region == key]
+    choices.extend(g.name for g in groups if g.family is None and g.region is None)
+    return choices
+
+
 def business_options(
     rule_name: str,
     auto_groups: Sequence[AutoGroup],
     coarse_names: Sequence[str],
 ) -> list[str]:
-    # 常用出口置前，保留业务独立选择具体线路的能力。
     preferred = {
-        "💬 Ai平台": ["🇺🇸 美国", "🇯🇵 日本", "🏠 家宽节点"],
-        "📺 巴哈姆特": ["🇹🇼 台湾"],
-        "🎮 DMM": ["🇯🇵 日本"],
-        "📺 哔哩哔哩": ["🇭🇰 香港", "🇹🇼 台湾"],
-    }.get(rule_name, [])
-    auto_refs = group_refs(group.name for group in auto_groups)
-    coarse_refs = group_refs(dict.fromkeys([*preferred, *coarse_names]))
-    proxy_catalog = ["[]🚀 节点选择", *coarse_refs, *auto_refs]
+        "💬 Ai平台": ("us", "jp"),
+        "📺 巴哈姆特": ("tw",),
+        "🎮 DMM": ("jp",),
+        "📺 哔哩哔哩": ("hk", "tw"),
+    }.get(rule_name, ())
+    choices = routing_choices(auto_groups, preferred)
+    special = [g.name for g in auto_groups if g.attribute != "normal"]
+    proxy_catalog = group_refs(["🚀 节点选择", *choices, *coarse_names, *special])
 
     if rule_name == "🎯 全球直连":
         return ["[]DIRECT", "[]🚀 节点选择"]
@@ -368,7 +378,7 @@ def build_group_section(pref_text: str) -> str:
     auto_groups = build_auto_groups()
     coarse_lines, coarse_names = build_coarse_groups(auto_groups)
 
-    root_names = ["♻️ IPLC·香港", ADAPTIVE_GROUP_NAME, *coarse_names]
+    root_names = [*routing_choices(auto_groups), *coarse_names]
     # 测试节点只在总入口手动匹配，避免空组。
     root_line = select_group(
         "🚀 节点选择",
@@ -387,8 +397,8 @@ def build_group_section(pref_text: str) -> str:
 
     sections = [
         ";由 custom_proxy_group.py 自动生成，请勿手动编辑",
-        f";倍率自适应自动组: {len(auto_groups)} 个；手动粗分组: {len(coarse_lines)} 个",
-        ";自动组不按倍率硬过滤，供应商修改 x1/x2/×2 后仍可继续选路",
+        f";自动测速组: {len(auto_groups)} 个；手动粗分组: {len(coarse_lines)} 个",
+        ";所有自动组限定倍率；其他地区仅手动选择",
         "",
         ";总入口",
         root_line,
@@ -399,7 +409,7 @@ def build_group_section(pref_text: str) -> str:
         ";手动粗分组",
         *coarse_lines,
         "",
-        ";自动细分组：线路 + 地区 + 特殊属性（倍率自适应）",
+        ";自动细分组：地区、倍率、线路和特殊属性",
         *(group.to_ini() for group in auto_groups),
     ]
     return "\n".join(sections).rstrip() + "\n"
