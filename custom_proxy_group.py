@@ -352,6 +352,9 @@ def business_options(
     preferred = {
         "💬 Ai平台": ("us", "jp"),
         "📺 巴哈姆特": ("tw",),
+        "🎮 Blue Archive 国际服": ("tw",),
+        "🎮 Blue Archive 日服": ("jp",),
+        "🎮 Steam 登录": ("tw",),
         "🎮 DMM": ("jp",),
         "📺 哔哩哔哩": ("hk", "tw"),
     }.get(rule_name, ())
@@ -359,6 +362,16 @@ def business_options(
     special = [g.name for g in auto_groups if g.attribute != "normal"]
     proxy_catalog = group_refs(["🚀 节点选择", *choices, *coarse_names, *special])
 
+    if rule_name in {"🎮 Blue Archive 国际服", "🎮 Blue Archive 日服", "🎮 Steam 登录"}:
+        # 优先固定节点，改名后仍可手选同地区节点，避免 smart 逐连接切换。
+        region = REGION_BY_KEY[preferred[0]]
+        preferred_node = (r"^【IPLC】专线-日本07-new1$" if region.key == "jp"
+                          else r"^【IPLC】专线-台湾05-new1$")
+        return [
+            preferred_node,
+            f"(?!{preferred_node})" + build_pattern(region=region),
+            *proxy_catalog, "[]DIRECT",
+        ]
     if rule_name == "🎯 全球直连":
         return ["[]DIRECT", "[]🚀 节点选择"]
     if rule_name in {"🛑 广告拦截", "🍃 应用净化"}:

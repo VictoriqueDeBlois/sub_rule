@@ -7,6 +7,53 @@ from audit_nodes import audit
 
 
 class RoutingTests(unittest.TestCase):
+    def test_blue_archive_login(self):
+        text = Path("pref_generated.ini").read_text(encoding="utf-8")
+        prefix = "ruleset=🎮 Blue Archive 国际服,[]"
+        rules = [line.removeprefix(prefix) for line in text.splitlines()
+                 if line.startswith(prefix)]
+        self.assertEqual(set(rules), {
+            "DOMAIN,config.na.nexon.com", "DOMAIN,public.api.nexon.com",
+            "DOMAIN,platform.gamescale.nexon.com", "DOMAIN-SUFFIX,ngs.nexon.com",
+            "DOMAIN,toy.log.nexon.io", "DOMAIN,nxm-tw-bagl.nexon.com",
+        })
+        self.assertLess(text.rindex(prefix), text.index("/UnBan.list"))
+
+    def test_steam_login_scope(self):
+        text = Path("pref_generated.ini").read_text(encoding="utf-8")
+        prefix = "ruleset=🎮 Steam 登录,[]"
+        self.assertEqual([line.removeprefix(prefix) for line in text.splitlines()
+                          if line.startswith(prefix)], [
+            "DOMAIN-SUFFIX,steamserver.net", "DOMAIN,api.steampowered.com",
+            "DOMAIN,login.steampowered.com",
+        ])
+        self.assertLess(text.rindex(prefix), text.index("/SteamCN.list"))
+        self.assertLess(text.index("[]DOMAIN-SUFFIX,steamcontent.com"), text.index(prefix))
+
+    def test_fixed_login_nodes(self):
+        text = Path("pref_generated.ini").read_text(encoding="utf-8")
+        jp = next(line for line in text.splitlines()
+                  if line.startswith("custom_proxy_group=🎮 Blue Archive 日服`"))
+        _, kind, first, others, *_ = jp.split("`")
+        self.assertEqual(kind, "select")
+        self.assertRegex("【IPLC】专线-日本07-new1", first)
+        self.assertRegex("【IPLC】专线-日本02", others)
+        self.assertNotRegex("【IPLC】专线-台湾05-new1", others)
+        self.assertNotRegex("【IPLC】专线-日本01-IPV6", others)
+        for name in ("🎮 Blue Archive 国际服", "🎮 Steam 登录"):
+            group = next(line for line in text.splitlines()
+                         if line.startswith(f"custom_proxy_group={name}`"))
+            self.check_fixed_node(group)
+
+    def check_fixed_node(self, group):
+        _, kind, first, others, *_ = group.split("`")
+        self.assertEqual(kind, "select")
+        node = "【IPLC】专线-台湾05-new1"
+        self.assertRegex(node, first)
+        self.assertNotRegex(node, others)
+        self.assertRegex("【IPLC】专线-台湾04", others)
+        self.assertNotRegex("【IPLC】专线-香港14", others)
+
     def test_new_routes(self):
         for node, expected in [
             ("【V5专属】沪日-日本09 X2（家宽）-new1", "V5专属·日本·家宽 · 2x"),

@@ -3,6 +3,29 @@
 本项目为 Subconverter 生成 Clash 规则组配置，并按照供应商节点名称中的线路、
 地区、家宽、IPv6 等属性重新分组。
 
+## Steam 登录与 Blue Archive 分服策略
+
+「🎮 Blue Archive 日服」独立选择日本节点，首选 `【IPLC】专线-日本07-new1`。
+日服补丁 `prod-clientpatch.bluearchiveyostar.com` 精确匹配内置 DIRECT，优先于
+`bluearchiveyostar.com` 后缀规则。其余该域名下的服务及 `jp-sdk-api.yostarplat.com`
+走日服组。后者是日本区共享 SDK 接口，其他使用该接口的游戏也会命中。
+
+「🎮 Steam 登录」单独处理 `steamserver.net` 的连接管理服务器及其他子域、
+`api.steampowered.com` 和 `login.steampowered.com`。这也会影响其他游戏和
+一般 Steam Web API 请求。商店主页仍走原有规则，`steamcontent.com` 下载仍直连。
+可以独立手选节点，建议先与 Blue Archive 国际服使用同一个固定出口。切换后已有长连接
+可能沿用原线路，在 Steam 下次重连时核对 Mihomo 连接记录。
+
+Steam 台服登录时，在「🎮 Blue Archive 国际服」中选一个固定节点。生成器把实测可进入大厅的
+`【IPLC】专线-台湾05-new1` 排在最前，其次是其他常规台湾节点。更新订阅后请核对
+实际选项，客户端可能保留旧选择。使用自动组时，OpenClash 的 Smart 策略可能逐连接换节点。
+
+规则覆盖已观察到的 Nexon 配置、认证、NGS、日志和台服网关域名，包括网关的
+5000、5100 端口。其他游戏共用这些域名时也会命中。Steam 会话走上面的独立组，Steam 下载和
+`ba.dn.nexoncdn.co.kr` 保留原分流。若出现 `70010006 / SteamUser() is offline`，
+先确认 Steam 已重新上线，再重试登录。可在 Steam 安装目录的
+`logs/connection_log.txt` 查看最近一次断线和登录响应。
+
 ## 生成分组配置
 
 ```powershell

@@ -17,6 +17,24 @@ def first(rows, domain, process=""):
 
 
 class DownloadTests(unittest.TestCase):
+    def test_blue_archive_inline_routes(self):
+        rows = []
+        for line in CONFIG.read_text(encoding="utf-8").splitlines():
+            if line.startswith("ruleset=") and ",[]DOMAIN" in line:
+                policy, kind, value = line[8:].split(",")
+                rows.append((kind[2:], value, policy, "inline"))
+        for host, expected in [
+            ("prod-clientpatch.bluearchiveyostar.com", "DIRECT"),
+            ("prod-gateway.bluearchiveyostar.com", "🎮 Blue Archive 日服"),
+            ("prod-game.bluearchiveyostar.com", "🎮 Blue Archive 日服"),
+            ("jp-sdk-api.yostarplat.com", "🎮 Blue Archive 日服"),
+            ("public.api.nexon.com", "🎮 Blue Archive 国际服"),
+            ("cmp1-tyo3.steamserver.net", "🎮 Steam 登录"),
+            ("prod-clientpatch.bluearchiveyostar.com.example.org", None),
+        ]:
+            with self.subTest(host=host):
+                self.assertEqual(first(rows, host), expected)
+
     def test_coverage(self):
         rows = [
             ("DOMAIN-SUFFIX", "example.org", "A", "a"),
@@ -46,7 +64,7 @@ class DownloadTests(unittest.TestCase):
     def test_first_hit(self):
         rows = list(expand(CONFIG, SNAPSHOT))
         cases = {
-            "DIRECT": """cache1.steamcontent.com steampipe.akamaized.net
+            "DIRECT": """prod-clientpatch.bluearchiveyostar.com cache1.steamcontent.com steampipe.akamaized.net
                 dl.steam.ksyna.com cdn-ali.content.steamchina.com steamusercontent-a.akamaihd.net
                 us.cdn.blizzard.com dist.blizzard.com blzddist2-a.akamaihd.net
                 blzddistkr1-a.akamaihd.net pdl.wow.battlenet.com.cn
@@ -58,6 +76,9 @@ class DownloadTests(unittest.TestCase):
             "🎮 游戏平台": """store.steampowered.com steamcommunity.com store.playstation.com
                 auth.api.sonyentertainmentnetwork.com accounts.nintendo.com
                 eShop.nintendo.net account-public-service-prod.ol.epicgames.com""",
+            "🎮 Steam 登录": "cmp1-tyo3.steamserver.net api.steampowered.com login.steampowered.com",
+            "🎮 Blue Archive 国际服": "public.api.nexon.com nxm-tw-bagl.nexon.com x-init.ngs.nexon.com",
+            "🎮 Blue Archive 日服": "prod-gateway.bluearchiveyostar.com prod-game.bluearchiveyostar.com jp-sdk-api.yostarplat.com",
             "🎮 暴雪": "account.battle.net us.battle.net",
             "🎥 奈飞视频": "netflix.com.edgesuite.net",
             "💬 Ai平台": "copilot.microsoft.com chatgpt.com",
