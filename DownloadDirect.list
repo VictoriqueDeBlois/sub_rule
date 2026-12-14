@@ -1,0 +1,62 @@
+# Download hosts only. LANCache cache-domains f7d6206 (see LICENSE-LANCache).
+# SteamCN and primary hosts are in pref.ini.
+DOMAIN,steampipe-kr.akamaized.net
+DOMAIN,steampipe-partner.akamaized.net
+DOMAIN,steamusercontent-a.akamaihd.net
+DOMAIN,trts.baishancdnx.cn
+# Battle.net patch distribution
+DOMAIN,blizzard.vo.llnwd.net
+DOMAIN,dist.blizzard.com.edgesuite.net
+DOMAIN,edge.blizzard.top.comcast.net
+DOMAIN,level3.blizzard.com
+DOMAIN,blzddist3-a.akamaihd.net
+DOMAIN,blzddist4-a.akamaihd.net
+DOMAIN,blzddistkr1-a.akamaihd.net
+DOMAIN-SUFFIX,pdl.wow.battlenet.com.cn
+# PSN aliases
+DOMAIN-SUFFIX,gs2-ww-prod.psn.akadns.net
+DOMAIN-SUFFIX,gs2.sonycoment.loris-e.llnwd.net
+DOMAIN-SUFFIX,gs2.ww.prod.dl.playstation.net.edgesuite.net
+DOMAIN,playstation4.sony.akadns.net
+# Nintendo
+DOMAIN-SUFFIX,d4c.n.nintendoswitch.cn
+DOMAIN-SUFFIX,cdn.nintendo.net
+DOMAIN-SUFFIX,cdn.c.shop.nintendowifi.net
+DOMAIN-SUFFIX,cdn.t.shop.nintendowifi.net
+# Epic, EA, Ubisoft, Rockstar
+DOMAIN,download2.epicgames.com
+DOMAIN,download3.epicgames.com
+DOMAIN,download4.epicgames.com
+DOMAIN,fastly-download.epicgames.com
+DOMAIN,egdownload.fastly-edge.com
+DOMAIN,egs-cloudfront-chunks.epicgamescdn.com
+DOMAIN,cloudflare.epicgamescdn.com
+DOMAIN,epicgames-download1-1251447533.file.myqcloud.com
+DOMAIN,cdn1.epicgames.com
+DOMAIN,cdn2.epicgames.com
+DOMAIN,cdn-patch.swtor.com
+DOMAIN,lvlt.cdn.ea.com
+DOMAIN-SUFFIX,cdn.ubi.com
+DOMAIN,uplaypc-s-ubisoft.cdn.ubionline.com.cn
+DOMAIN,patches.rockstargames.com
+# Xbox, Windows and Office
+DOMAIN,assets1.xboxlive.cn
+DOMAIN,assets2.xboxlive.cn
+DOMAIN,assets1.xboxlive.com
+DOMAIN,assets2.xboxlive.com
+DOMAIN,assets1.xboxlive.com.nsatc.net
+DOMAIN,assets1.xboxlive.com.edgesuite.net
+DOMAIN,d1.xboxlive.com
+DOMAIN,xvcf1.xboxlive.com
+DOMAIN,xvcf2.xboxlive.com
+DOMAIN,xbox-mbr.xboxlive.com
+DOMAIN,download.xbox.com
+DOMAIN,download.xbox.com.edgesuite.net
+DOMAIN-SUFFIX,windowsupdate.com
+DOMAIN-SUFFIX,update.microsoft.com
+DOMAIN,officecdn.microsoft.com
+# Apple system updates
+DOMAIN,swcdn.apple.com
+DOMAIN,updates.cdn-apple.com
+DOMAIN,updates-http.cdn-apple.com
+DOMAIN,appldnld.apple.com

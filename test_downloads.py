@@ -1,0 +1,78 @@
+import unittest
+from pathlib import Path
+
+from audit_rules import audit, covers, expand
+
+CONFIG = Path("pref_generated.ini")
+SNAPSHOT = Path(".venv/rules")
+
+
+def first(rows, domain, process=""):
+    for kind, value, policy, _ in rows:
+        if covers(kind, value, "DOMAIN", domain) or (
+            kind == "PROCESS-NAME" and value == process.lower()
+        ):
+            return policy
+    return None
+
+
+class DownloadTests(unittest.TestCase):
+    def test_coverage(self):
+        rows = [
+            ("DOMAIN-SUFFIX", "example.org", "A", "a"),
+            ("DOMAIN", "cdn.example.org", "B", "b"),
+            ("DOMAIN", "otherexample.org", "C", "c"),
+            ("DOMAIN-SUFFIX", "example.org", "D", "d"),
+            ("IP-CIDR", "10.0.0.0/8", "A", "a"),
+            ("IP-CIDR", "10.1.0.0/16", "B", "b"),
+        ]
+        self.assertEqual([i[0] for i in audit(rows)], ["covered", "duplicate", "covered"])
+
+    def test_direct_scope(self):
+        text = CONFIG.read_text()
+        self.assertNotIn("custom_proxy_group=DIRECT`", text)
+        self.assertNotIn("StarCraftII.list", text)
+        self.assertLess(text.index("DownloadDirect.list"), text.index("UnBan.list"))
+        self.assertLess(text.index("Netflix.list"), text.index("Microsoft.list"))
+        self.assertLess(text.index("DownloadProcesses.list"), text.index("ProxyGFWlist.list"))
+        self.assertLessEqual(text.count("ruleset="), 64)
+        for rule in ("DOMAIN-SUFFIX,steamcontent.com", "DOMAIN,steampipe.akamaized.net",
+                     "DOMAIN-SUFFIX,cdn.blizzard.com", "DOMAIN-SUFFIX,dl.playstation.net",
+                     "DOMAIN-SUFFIX,d4c.nintendo.net"):
+            self.assertIn("ruleset=DIRECT,[]"+rule+"\n", text)
+        self.assertNotIn("URL-REGEX", Path("DownloadProcesses.list").read_text())
+
+    @unittest.skipUnless((SNAPSHOT / "Steam.list").exists(), "needs public rules snapshot")
+    def test_first_hit(self):
+        rows = list(expand(CONFIG, SNAPSHOT))
+        cases = {
+            "DIRECT": """cache1.steamcontent.com steampipe.akamaized.net
+                dl.steam.ksyna.com cdn-ali.content.steamchina.com steamusercontent-a.akamaihd.net
+                us.cdn.blizzard.com dist.blizzard.com blzddist2-a.akamaihd.net
+                blzddistkr1-a.akamaihd.net pdl.wow.battlenet.com.cn
+                gs2.ww.prod.dl.playstation.net gst.prod.dl.playstation.net
+                gs2.ww.prod.dl.playstation.net.edgesuite.net
+                atum.hac.lp1.d4c.nintendo.net atumn.hac.p01.d4c.nintendo.net
+                download.epicgames.com epicgames-download1.akamaized.net origin-a.akamaihd.net
+                assets1.xboxlive.com tlu.dl.delivery.mp.microsoft.com swcdn.apple.com""",
+            "🎮 游戏平台": """store.steampowered.com steamcommunity.com store.playstation.com
+                auth.api.sonyentertainmentnetwork.com accounts.nintendo.com
+                eShop.nintendo.net account-public-service-prod.ol.epicgames.com""",
+            "🎮 暴雪": "account.battle.net us.battle.net",
+            "🎥 奈飞视频": "netflix.com.edgesuite.net",
+            "💬 Ai平台": "copilot.microsoft.com chatgpt.com",
+            "🎯 全球直连": "rvpn.zju.edu.cn",
+            "✔ ZJU内网": "www.zju.edu.cn",
+            "📹 油管视频": "www.youtube.com",
+            "Ⓜ️ 微软云盘": "onedrive.com",
+        }
+        for expected, hosts in cases.items():
+            for host in hosts.lower().split():
+                with self.subTest(host=host):
+                    self.assertEqual(first(rows, host), expected)
+        for host in ("other.akamaized.net", "example.cloudfront.net",
+                     "steamcontent.com.example.org", "random.edgesuite.net"):
+            self.assertNotEqual(first(rows, host), "DIRECT")
+        for process in ("Transmission", "aria2c", "qbittorrent.exe"):
+            self.assertEqual(first(rows, "github.com", process), "DIRECT")
+        self.assertEqual(first(rows, "github.com"), "🚀 节点选择")
