@@ -1,0 +1,11 @@
+# Local connection settings, systemd credentials and SQLite state
+/copy.local.json
+/key
+/provider
+/short-admin
+/short-cipher
+/links.sqlite*
+
+# Versioned output from build_web.py
+/879.*.js
+/app.*.js

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>订阅短链 · Graywolf</title><link rel="stylesheet" href="/admin.css">
+<script src="/admin.js" defer></script></head>
+<body><main>
+<header><b>GRAYWOLF　/　订阅</b><a href="https://sub.graywolf.top/">前往 Sub-Web 创建短链 ↗</a></header>
+<h1>短链管理</h1>
+<form id="login"><label>管理密钥<input required type="password" autocomplete="off" id="admin" placeholder="输入独立的管理密钥"></label><button>进入</button></form>
+<section id="tools" hidden><button id="refresh">刷新</button> <button id="logout">退出</button></section>
+<p id="status" role="status"></p><section id="links"></section>
+<dialog><form id="edit"><h2>编辑订阅</h2>
+<label>备注<input id="name" maxlength="80" placeholder="不要填写密码或链接"></label>
+<label>到期时间（本地时间，留空永久有效）<input type="datetime-local" id="expires"></label>
+<label>替换目标（留空保留原订阅）<input type="password" autocomplete="off" id="url" placeholder="粘贴本站生成的完整长链接"></label>
+<button>保存</button> <button type="button" id="cancel">取消</button><p id="error" role="alert"></p>
+</form></dialog>
+</main></body></html>

@@ -1,0 +1,26 @@
+[Unit]
+Description=Graywolf subscription links
+After=network-online.target private-sub.service
+
+[Service]
+DynamicUser=yes
+StateDirectory=short-sub
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=key:/etc/private-sub/key
+LoadCredential=admin:/etc/private-sub/short-admin
+LoadCredential=cipher:/etc/private-sub/short-cipher
+ExecStart=/usr/bin/python3 -B /opt/private-sub/short.py
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=256M
+TasksMax=32
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

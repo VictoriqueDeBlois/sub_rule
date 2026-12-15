@@ -1,5 +1,7 @@
 # Clash 订阅转换配置生成器
 
+自用设备可通过[私有订阅入口](private_sub/README.md)在转换后加入 MyVPS，或通过[自建短链](private_sub/short.md)管理多设备订阅。普通订阅不含 MyVPS。两项扩展均为可选，生成规则不需要安装服务端依赖。
+
 本项目为 Subconverter 生成 Clash 规则组配置，并按照供应商节点名称中的线路、
 地区、家宽、IPv6 等属性重新分组。
 
