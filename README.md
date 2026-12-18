@@ -5,6 +5,18 @@
 本项目为 Subconverter 生成 Clash 规则组配置，并按照供应商节点名称中的线路、
 地区、家宽、IPv6 等属性重新分组。
 
+## 学园偶像大师
+
+在「🎮 学园偶像大师」中可独立选择线路，默认使用「🇯🇵 日本 · 1x」。
+如果反复出现「通信エラー」，可改选「🇯🇵 日本 · 2x」或组内的单个常规日本节点。
+固定节点可以避免 Smart 为新连接分配不同出口。已有连接可能仍沿用原线路，
+切换后重试并在 Mihomo 连接面板核对实际出口。
+
+规则按 `game-gakuen-idolmaster.jp` 域名后缀匹配，覆盖 MuMu 实测的游戏接口
+`api.game-gakuen-idolmaster.jp` 和资源接口 `api.asset.game-gakuen-idolmaster.jp`。
+两者共用同一策略，资源流量也会计入所选线路。规则适用于经过该网关的所有设备，
+不按模拟器进程匹配，也不接管万代南梦宫通用账号域名。
+
 ## Steam 登录与 Blue Archive 分服策略
 
 「🎮 Blue Archive 日服」独立选择日本节点，首选 `【IPLC】专线-日本07-new1`。
@@ -139,7 +151,8 @@ textClipping，只打印统计和异常序号。新增线路组合时更新生�
 ## 下载与流量控制
 
 在 Mihomo 规则模式下，主下载域名在 `pref.ini` 内联匹配内置 `DIRECT`。
-额外的镜像在 `DownloadDirect.list` 中。发布时应把它、`DownloadProcesses.list`
+额外的镜像在 `DownloadDirect.list` 中，包括战网的 `blzddist2-a.akamaihd.net` 至
+`blzddist4-a.akamaihd.net`。发布时应把它、`DownloadProcesses.list`
 和 `pref_generated.ini` 一起更新到同一分支，确认转换服务器能获取这两个列表。
 如果使用 fork，还需要改模板里的仓库地址和转换工具的默认配置地址。
 

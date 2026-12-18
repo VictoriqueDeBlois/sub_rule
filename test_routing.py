@@ -7,6 +7,25 @@ from audit_nodes import audit
 
 
 class RoutingTests(unittest.TestCase):
+    def test_gakumas_selector(self):
+        text = Path("pref_generated.ini").read_text(encoding="utf-8")
+        name = "🎮 学园偶像大师"
+        rules = [line for line in text.splitlines() if line.startswith(f"ruleset={name},")]
+        self.assertEqual(rules, [f"ruleset={name},[]DOMAIN-SUFFIX,game-gakuen-idolmaster.jp"])
+        self.assertLess(text.index(rules[0]), text.index("/UnBan.list"))
+        group, = [line for line in text.splitlines()
+                  if line.startswith(f"custom_proxy_group={name}`")]
+        _, kind, *choices, pattern = group.split("`")
+        self.assertEqual(kind, "select")
+        self.assertEqual(choices[:2], ["[]🇯🇵 日本 · 1x", "[]🇯🇵 日本 · 2x"])
+        self.assertIn("[]🚀 节点选择", choices)
+        self.assertIn("[]DIRECT", choices)
+        self.assertTrue(all(choice.startswith("[]") for choice in choices))
+        self.assertRegex("【IPLC】专线-日本02", pattern)
+        self.assertRegex("【V5专属】沪-日09 X2", pattern)
+        for node in ("香港14", "日本01-IPV6", "日本03-家宽", "日本04-测试"):
+            self.assertNotRegex("【IPLC】专线-" + node, pattern)
+
     def test_blue_archive_login(self):
         text = Path("pref_generated.ini").read_text(encoding="utf-8")
         prefix = "ruleset=🎮 Blue Archive 国际服,[]"

@@ -17,7 +17,7 @@ def first(rows, domain, process=""):
 
 
 class DownloadTests(unittest.TestCase):
-    def test_blue_archive_inline_routes(self):
+    def test_game_inline_routes(self):
         rows = []
         for line in CONFIG.read_text(encoding="utf-8").splitlines():
             if line.startswith("ruleset=") and ",[]DOMAIN" in line:
@@ -30,6 +30,13 @@ class DownloadTests(unittest.TestCase):
             ("jp-sdk-api.yostarplat.com", "🎮 Blue Archive 日服"),
             ("public.api.nexon.com", "🎮 Blue Archive 国际服"),
             ("cmp1-tyo3.steamserver.net", "🎮 Steam 登录"),
+            ("api.game-gakuen-idolmaster.jp", "🎮 学园偶像大师"),
+            ("api.asset.game-gakuen-idolmaster.jp", "🎮 学园偶像大师"),
+            ("game-gakuen-idolmaster.jp", "🎮 学园偶像大师"),
+            ("game-gakuen-idolmaster.jp.example.org", None),
+            ("othergame-gakuen-idolmaster.jp", None),
+            ("idolmaster-official.jp", None),
+            ("bandainamcoid.com", None),
             ("prod-clientpatch.bluearchiveyostar.com.example.org", None),
         ]:
             with self.subTest(host=host):
@@ -55,9 +62,11 @@ class DownloadTests(unittest.TestCase):
         self.assertLess(text.index("DownloadProcesses.list"), text.index("ProxyGFWlist.list"))
         self.assertLessEqual(text.count("ruleset="), 64)
         for rule in ("DOMAIN-SUFFIX,steamcontent.com", "DOMAIN,steampipe.akamaized.net",
-                     "DOMAIN-SUFFIX,cdn.blizzard.com", "DOMAIN-SUFFIX,dl.playstation.net",
+                     "DOMAIN-SUFFIX,cdn.blizzard.com", "DOMAIN,blzddist1-a.akamaihd.net",
+                     "DOMAIN-SUFFIX,dl.playstation.net",
                      "DOMAIN-SUFFIX,d4c.nintendo.net"):
             self.assertIn("ruleset=DIRECT,[]"+rule+"\n", text)
+        self.assertIn("DOMAIN,blzddist2-a.akamaihd.net", Path("DownloadDirect.list").read_text().splitlines())
         self.assertNotIn("URL-REGEX", Path("DownloadProcesses.list").read_text())
 
     @unittest.skipUnless((SNAPSHOT / "Steam.list").exists(), "needs public rules snapshot")
@@ -66,7 +75,7 @@ class DownloadTests(unittest.TestCase):
         cases = {
             "DIRECT": """prod-clientpatch.bluearchiveyostar.com cache1.steamcontent.com steampipe.akamaized.net
                 dl.steam.ksyna.com cdn-ali.content.steamchina.com steamusercontent-a.akamaihd.net
-                us.cdn.blizzard.com dist.blizzard.com blzddist2-a.akamaihd.net
+                us.cdn.blizzard.com dist.blizzard.com blzddist1-a.akamaihd.net blzddist2-a.akamaihd.net
                 blzddistkr1-a.akamaihd.net pdl.wow.battlenet.com.cn
                 gs2.ww.prod.dl.playstation.net gst.prod.dl.playstation.net
                 gs2.ww.prod.dl.playstation.net.edgesuite.net
@@ -79,6 +88,7 @@ class DownloadTests(unittest.TestCase):
             "🎮 Steam 登录": "cmp1-tyo3.steamserver.net api.steampowered.com login.steampowered.com",
             "🎮 Blue Archive 国际服": "public.api.nexon.com nxm-tw-bagl.nexon.com x-init.ngs.nexon.com",
             "🎮 Blue Archive 日服": "prod-gateway.bluearchiveyostar.com prod-game.bluearchiveyostar.com jp-sdk-api.yostarplat.com",
+            "🎮 学园偶像大师": "api.game-gakuen-idolmaster.jp api.asset.game-gakuen-idolmaster.jp",
             "🎮 暴雪": "account.battle.net us.battle.net",
             "🎥 奈飞视频": "netflix.com.edgesuite.net",
             "💬 Ai平台": "copilot.microsoft.com chatgpt.com",

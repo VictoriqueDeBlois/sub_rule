@@ -354,14 +354,21 @@ def business_options(
         "📺 巴哈姆特": ("tw",),
         "🎮 Blue Archive 国际服": ("tw",),
         "🎮 Blue Archive 日服": ("jp",),
+        "🎮 学园偶像大师": ("jp",),
         "🎮 Steam 登录": ("tw",),
         "🎮 DMM": ("jp",),
         "📺 哔哩哔哩": ("hk", "tw"),
     }.get(rule_name, ())
     choices = routing_choices(auto_groups, preferred)
     special = [g.name for g in auto_groups if g.attribute != "normal"]
-    proxy_catalog = group_refs(["🚀 节点选择", *choices, *coarse_names, *special])
+    if rule_name == "🎮 学园偶像大师":
+        # 默认用日本倍率组。只用一条过滤器，供需要固定出口时手选常规日本节点。
+        return [
+            *group_refs([*choices, "🚀 节点选择", *coarse_names, *special]),
+            "[]DIRECT", build_pattern(region=REGION_BY_KEY["jp"]),
+        ]
 
+    proxy_catalog = group_refs(["🚀 节点选择", *choices, *coarse_names, *special])
     if rule_name in {"🎮 Blue Archive 国际服", "🎮 Blue Archive 日服", "🎮 Steam 登录"}:
         # 优先固定节点，改名后仍可手选同地区节点，避免 smart 逐连接切换。
         region = REGION_BY_KEY[preferred[0]]
