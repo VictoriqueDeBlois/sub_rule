@@ -355,13 +355,14 @@ def business_options(
         "🎮 Blue Archive 国际服": ("tw",),
         "🎮 Blue Archive 日服": ("jp",),
         "🎮 学园偶像大师": ("jp",),
+        "📦 Unity 下载": ("jp",),
         "🎮 Steam 登录": ("tw",),
         "🎮 DMM": ("jp",),
         "📺 哔哩哔哩": ("hk", "tw"),
     }.get(rule_name, ())
     choices = routing_choices(auto_groups, preferred)
     special = [g.name for g in auto_groups if g.attribute != "normal"]
-    if rule_name == "🎮 学园偶像大师":
+    if rule_name in {"🎮 学园偶像大师", "📦 Unity 下载"}:
         # 默认用日本倍率组。只用一条过滤器，供需要固定出口时手选常规日本节点。
         return [
             *group_refs([*choices, "🚀 节点选择", *coarse_names, *special]),

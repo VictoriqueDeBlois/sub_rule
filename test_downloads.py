@@ -17,13 +17,21 @@ def first(rows, domain, process=""):
 
 
 class DownloadTests(unittest.TestCase):
-    def test_game_inline_routes(self):
+    def test_inline_routes(self):
         rows = []
         for line in CONFIG.read_text(encoding="utf-8").splitlines():
             if line.startswith("ruleset=") and ",[]DOMAIN" in line:
                 policy, kind, value = line[8:].split(",")
                 rows.append((kind[2:], value, policy, "inline"))
         for host, expected in [
+            ("download.unity3d.com", "📦 Unity 下载"),
+            ("download.unitychina.cn", None),
+            ("cdn.download.unity3d.com", None),
+            ("download.unity3d.com.example.org", None),
+            ("unity3d.com", None),
+            ("packages.unity.com", None),
+            ("services.api.unity.com", None),
+            ("dl.google.com", None),
             ("prod-clientpatch.bluearchiveyostar.com", "DIRECT"),
             ("prod-gateway.bluearchiveyostar.com", "🎮 Blue Archive 日服"),
             ("prod-game.bluearchiveyostar.com", "🎮 Blue Archive 日服"),
@@ -66,7 +74,9 @@ class DownloadTests(unittest.TestCase):
                      "DOMAIN-SUFFIX,dl.playstation.net",
                      "DOMAIN-SUFFIX,d4c.nintendo.net"):
             self.assertIn("ruleset=DIRECT,[]"+rule+"\n", text)
-        self.assertIn("DOMAIN,blzddist2-a.akamaihd.net", Path("DownloadDirect.list").read_text().splitlines())
+        mirrors = Path("DownloadDirect.list").read_text().splitlines()
+        self.assertIn("DOMAIN,blzddist2-a.akamaihd.net", mirrors)
+        self.assertIn("DOMAIN,origin-a.akamaihd.net", mirrors)
         self.assertNotIn("URL-REGEX", Path("DownloadProcesses.list").read_text())
 
     @unittest.skipUnless((SNAPSHOT / "Steam.list").exists(), "needs public rules snapshot")
@@ -82,6 +92,7 @@ class DownloadTests(unittest.TestCase):
                 atum.hac.lp1.d4c.nintendo.net atumn.hac.p01.d4c.nintendo.net
                 download.epicgames.com epicgames-download1.akamaized.net origin-a.akamaihd.net
                 assets1.xboxlive.com tlu.dl.delivery.mp.microsoft.com swcdn.apple.com""",
+            "📦 Unity 下载": "download.unity3d.com",
             "🎮 游戏平台": """store.steampowered.com steamcommunity.com store.playstation.com
                 auth.api.sonyentertainmentnetwork.com accounts.nintendo.com
                 eShop.nintendo.net account-public-service-prod.ol.epicgames.com""",
@@ -92,7 +103,7 @@ class DownloadTests(unittest.TestCase):
             "🎮 暴雪": "account.battle.net us.battle.net",
             "🎥 奈飞视频": "netflix.com.edgesuite.net",
             "💬 Ai平台": "copilot.microsoft.com chatgpt.com",
-            "🎯 全球直连": "rvpn.zju.edu.cn",
+            "🎯 全球直连": "rvpn.zju.edu.cn dl.google.com",
             "✔ ZJU内网": "www.zju.edu.cn",
             "📹 油管视频": "www.youtube.com",
             "Ⓜ️ 微软云盘": "onedrive.com",
@@ -106,4 +117,5 @@ class DownloadTests(unittest.TestCase):
             self.assertNotEqual(first(rows, host), "DIRECT")
         for process in ("Transmission", "aria2c", "qbittorrent.exe"):
             self.assertEqual(first(rows, "github.com", process), "DIRECT")
+            self.assertEqual(first(rows, "download.unity3d.com", process), "📦 Unity 下载")
         self.assertEqual(first(rows, "github.com"), "🚀 节点选择")

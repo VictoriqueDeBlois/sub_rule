@@ -5,6 +5,33 @@
 本项目为 Subconverter 生成 Clash 规则组配置，并按照供应商节点名称中的线路、
 地区、家宽、IPv6 等属性重新分组。
 
+## Unity 编辑器和模块下载
+
+「📦 Unity 下载」精确匹配 `download.unity3d.com`，优先于下载直连和游戏平台规则。
+默认使用「🇯🇵 日本 · 1x」，也可独立选择其他地区组或固定日本节点。编辑器和模块
+会消耗所选线路的流量。Hub 登录、Package Manager 和 `dl.google.com` 的 Android
+工具链沿用原来的规则。
+
+经过 OpenClash 透明代理的电脑可直接重试原 Hub 安装命令，无需设置系统代理。
+如果 OpenClash 在订阅前插入了 `DOMAIN-SUFFIX,unity3d.com,🎮 游戏平台`，
+请在自定义规则中将这一条改为以下条件，让下载请求继续匹配订阅里的独立组。
+
+```yaml
+  - AND,((DOMAIN-SUFFIX,unity3d.com),(NOT,((DOMAIN,download.unity3d.com)))),🎮 游戏平台
+```
+
+在 Git Bash 中可用下面的命令检查两个 Windows 安装包，无需下载整个文件。
+
+```bash
+base=https://download.unity3d.com/download_unity/d6f3d73be958
+curl -fsSIL -m 25 "$base/Windows64EditorInstaller/UnitySetup64-6000.7.1f1.exe"
+curl -fsSIL -m 25 "$base/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-6000.7.1f1.exe"
+```
+
+这两个文件应返回 HTTP 200，长度分别为 3,878,950,480 和 1,845,133,328 字节。
+若跳转到 `download.unitychina.cn` 后返回 404，在连接面板核对第一个请求的策略，
+切换「📦 Unity 下载」的出口后重新请求原始链接。
+
 ## 学园偶像大师
 
 在「🎮 学园偶像大师」中可独立选择线路，默认使用「🇯🇵 日本 · 1x」。
@@ -150,7 +177,7 @@ textClipping，只打印统计和异常序号。新增线路组合时更新生�
 
 ## 下载与流量控制
 
-在 Mihomo 规则模式下，主下载域名在 `pref.ini` 内联匹配内置 `DIRECT`。
+在 Mihomo 规则模式下，下表中的主要下载域名在 `pref.ini` 内联匹配内置 `DIRECT`。
 额外的镜像在 `DownloadDirect.list` 中，包括战网的 `blzddist2-a.akamaihd.net` 至
 `blzddist4-a.akamaihd.net`。该列表使用 `cdn.jsdelivr.net`，发布后需核对转换器返回的
 实际域名，分支缓存可能尚未更新。发布时应把它、`DownloadProcesses.list`

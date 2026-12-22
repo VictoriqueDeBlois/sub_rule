@@ -8,10 +8,17 @@ from audit_nodes import audit
 
 class RoutingTests(unittest.TestCase):
     def test_gakumas_selector(self):
+        self.check_japan_selector("🎮 学园偶像大师", "DOMAIN-SUFFIX,game-gakuen-idolmaster.jp")
+
+    def test_unity_download_selector(self):
+        self.check_japan_selector("📦 Unity 下载", "DOMAIN,download.unity3d.com")
         text = Path("pref_generated.ini").read_text(encoding="utf-8")
-        name = "🎮 学园偶像大师"
+        self.assertLess(text.index("[]DOMAIN,download.unity3d.com"), text.index("/DownloadDirect.list"))
+
+    def check_japan_selector(self, name, rule):
+        text = Path("pref_generated.ini").read_text(encoding="utf-8")
         rules = [line for line in text.splitlines() if line.startswith(f"ruleset={name},")]
-        self.assertEqual(rules, [f"ruleset={name},[]DOMAIN-SUFFIX,game-gakuen-idolmaster.jp"])
+        self.assertEqual(rules, [f"ruleset={name},[]{rule}"])
         self.assertLess(text.index(rules[0]), text.index("/UnBan.list"))
         group, = [line for line in text.splitlines()
                   if line.startswith(f"custom_proxy_group={name}`")]
