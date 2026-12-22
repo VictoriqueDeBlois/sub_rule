@@ -25,6 +25,7 @@ DOMAIN-SUFFIX,cdn.nintendo.net
 DOMAIN-SUFFIX,cdn.c.shop.nintendowifi.net
 DOMAIN-SUFFIX,cdn.t.shop.nintendowifi.net
 # Epic, EA, Ubisoft, Rockstar
+DOMAIN,origin-a.akamaihd.net
 DOMAIN,download2.epicgames.com
 DOMAIN,download3.epicgames.com
 DOMAIN,download4.epicgames.com
