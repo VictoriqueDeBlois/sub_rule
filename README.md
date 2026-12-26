@@ -188,9 +188,9 @@ textClipping，只打印统计和异常序号。新增线路组合时更新生�
 
 在 Mihomo 规则模式下，下表中的下载域名通过 `pref.ini` 内联规则和下载清单匹配内置 `DIRECT`。
 额外的镜像在 `DownloadDirect.list` 中，包括战网的 `blzddist2-a.akamaihd.net` 至
-`blzddist4-a.akamaihd.net`。该列表使用 `cdn.jsdelivr.net`，发布后需核对转换器返回的
-实际域名，分支缓存可能尚未更新。发布时应把它、`DownloadProcesses.list`
-和 `pref_generated.ini` 一起更新到同一分支，确认转换服务器能获取这两个列表。
+`blzddist4-a.akamaihd.net`。该列表使用 jsDelivr 提交号地址，避免转换器复用旧缓存。
+修改时先推送清单，再更新 `pref.ini` 中的提交号，重新生成并发布 `pref_generated.ini`。
+核对转换器返回的域名，并确认 `DownloadProcesses.list` 也能获取。
 如果使用 fork，还需要改模板里的仓库地址和转换工具的默认配置地址。
 
 | 业务 | 直连示例 | 保留独立策略 |
