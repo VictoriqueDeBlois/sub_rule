@@ -1,5 +1,7 @@
 # Download hosts only. LANCache cache-domains f7d6206 (see LICENSE-LANCache).
 # SteamCN and primary hosts are in pref.ini.
+DOMAIN,epicgames-download1.akamaized.net
+DOMAIN-SUFFIX,dl.delivery.mp.microsoft.com
 DOMAIN,steampipe-kr.akamaized.net
 DOMAIN,steampipe-partner.akamaized.net
 DOMAIN,steamusercontent-a.akamaihd.net

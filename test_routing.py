@@ -7,6 +7,26 @@ from audit_nodes import audit
 
 
 class RoutingTests(unittest.TestCase):
+    def test_slack_selector(self):
+        text = Path("pref_generated.ini").read_text(encoding="utf-8")
+        prefix = "ruleset=💬 Slack,"
+        rules = [row[len(prefix):] for row in text.splitlines() if row.startswith(prefix)]
+        domains = ("slack.com", "slack-edge.com", "slack-imgs.com",
+                   "slack-files.com", "slack-msgs.com", "slackb.com")
+        self.assertEqual(len(rules), 1)
+        self.assertTrue(rules[0].endswith("/Slack.list"))
+        self.assertEqual(Path("Slack.list").read_text().splitlines(),
+                         ["DOMAIN-SUFFIX," + domain for domain in domains])
+        self.assertLess(text.rindex(prefix), text.index("/UnBan.list"))
+        group, = [row for row in text.splitlines() if row.startswith("custom_proxy_group=💬 Slack`")]
+        _, kind, fixed, others, *choices = group.split("`")
+        self.assertEqual(kind, "select")
+        self.assertRegex("【IPLC】专线-日本07-new1", fixed)
+        self.assertNotRegex("【IPLC】专线-日本07-new1", others)
+        self.assertRegex("【IPLC】专线-日本05", others)
+        self.assertEqual(choices[0], "[]🇯🇵 日本 · 1x")
+        self.assertLess(choices.index("[]🇸🇬 新加坡 · 1x"), choices.index("[]🇭🇰 香港 · 1x"))
+
     def test_gakumas_selector(self):
         self.check_japan_selector("🎮 学园偶像大师", "DOMAIN-SUFFIX,game-gakuen-idolmaster.jp")
 

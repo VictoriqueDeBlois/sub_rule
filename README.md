@@ -5,6 +5,15 @@
 本项目为 Subconverter 生成 Clash 规则组配置，并按照供应商节点名称中的线路、
 地区、家宽、IPv6 等属性重新分组。
 
+## Slack
+
+「💬 Slack」覆盖 `slack.com` 及其子域、静态资源和文件域名。默认优先匹配
+`【IPLC】专线-日本07-new1`，其次为其他常规日本节点。也可手选日本、新加坡、美国等地区组。
+需要稳定出口时建议固定单个节点。切换后刷新网页并重连 Socket Mode，让新连接使用新规则。
+发布前先确认转换器可获取新版 `Slack.list` 和 `DownloadDirect.list`，后者接收了原先内联的
+`epicgames-download1.akamaized.net` 和 `dl.delivery.mp.microsoft.com`，以满足 64 个规则集上限。
+订阅更新后，此规则对使用该配置的设备生效，不限于测试电脑。
+
 ## Unity 编辑器和模块下载
 
 「📦 Unity 下载」精确匹配 `download.unity3d.com`，优先于下载直连和游戏平台规则。
@@ -177,7 +186,7 @@ textClipping，只打印统计和异常序号。新增线路组合时更新生�
 
 ## 下载与流量控制
 
-在 Mihomo 规则模式下，下表中的主要下载域名在 `pref.ini` 内联匹配内置 `DIRECT`。
+在 Mihomo 规则模式下，下表中的下载域名通过 `pref.ini` 内联规则和下载清单匹配内置 `DIRECT`。
 额外的镜像在 `DownloadDirect.list` 中，包括战网的 `blzddist2-a.akamaihd.net` 至
 `blzddist4-a.akamaihd.net`。该列表使用 `cdn.jsdelivr.net`，发布后需核对转换器返回的
 实际域名，分支缓存可能尚未更新。发布时应把它、`DownloadProcesses.list`

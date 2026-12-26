@@ -355,6 +355,7 @@ def business_options(
         "🎮 Blue Archive 国际服": ("tw",),
         "🎮 Blue Archive 日服": ("jp",),
         "🎮 学园偶像大师": ("jp",),
+        "💬 Slack": ("jp", "sg", "us"),
         "📦 Unity 下载": ("jp",),
         "🎮 Steam 登录": ("tw",),
         "🎮 DMM": ("jp",),
@@ -369,8 +370,9 @@ def business_options(
             "[]DIRECT", build_pattern(region=REGION_BY_KEY["jp"]),
         ]
 
-    proxy_catalog = group_refs(["🚀 节点选择", *choices, *coarse_names, *special])
-    if rule_name in {"🎮 Blue Archive 国际服", "🎮 Blue Archive 日服", "🎮 Steam 登录"}:
+    primary = [*choices, "🚀 节点选择"] if rule_name == "💬 Slack" else ["🚀 节点选择", *choices]
+    proxy_catalog = group_refs([*primary, *coarse_names, *special])
+    if rule_name in {"🎮 Blue Archive 国际服", "🎮 Blue Archive 日服", "🎮 Steam 登录", "💬 Slack"}:
         # 优先固定节点，改名后仍可手选同地区节点，避免 smart 逐连接切换。
         region = REGION_BY_KEY[preferred[0]]
         preferred_node = (r"^【IPLC】专线-日本07-new1$" if region.key == "jp"
